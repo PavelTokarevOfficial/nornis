@@ -1,0 +1,225 @@
+import { flushPromises } from '@vue/test-utils'
+import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import LoginForm from '~/features/auth/ui/LoginForm.vue'
+import LoginPage from '~/pages/app/login.vue'
+import AppPage from '~/pages/app/index.vue'
+import { AUTH_STORAGE_KEY, clearSession, getSession, setSession } from '@/shared/auth'
+
+const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
+mockNuxtImport('navigateTo', () => navigateToMock)
+
+const user = { id: 1, email: 'user@nornis.local', role: 'USER' as const }
+const session = {
+  accessToken: 'access-1',
+  refreshToken: 'refresh-1',
+  user
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  })
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
+describe('auth UI', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    clearSession()
+    navigateToMock.mockReset()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            statusCode: 401,
+            errorCode: 'invalid_credentials',
+            message: 'Invalid email or password'
+          },
+          401
+        )
+      )
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    clearSession()
+    localStorage.clear()
+  })
+
+  it('validates the login form locally and shows localized errors', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await mountSuspended(LoginForm)
+    const form = wrapper.get('form')
+
+    await form.trigger('submit')
+    expect(wrapper.text()).toContain('Введите email и пароль.')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await wrapper.get('#login-email').setValue('not-an-email')
+    await wrapper.get('#login-password').setValue('secret')
+    await form.trigger('submit')
+    expect(wrapper.text()).toContain('Введите корректный email.')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('shows a loading state while signing in and emits success', async () => {
+    const response = deferred<Response>()
+    const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => response.promise)
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await mountSuspended(LoginForm)
+
+    await wrapper.get('#login-email').setValue('user@nornis.local')
+    await wrapper.get('#login-password').setValue('secret')
+    await wrapper.get('form').trigger('submit')
+    await nextTick()
+
+    const button = wrapper.get('button[type="submit"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(button.text()).toContain('Вход…')
+
+    response.resolve(
+      jsonResponse({
+        accessToken: 'access-1',
+        refreshToken: 'refresh-1',
+        expiresIn: 900,
+        user
+      })
+    )
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('http://localhost:3001/api/auth/login')
+    expect(wrapper.emitted('success')).toHaveLength(1)
+    expect(getSession()).toEqual(session)
+    expect(JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) ?? 'null')).toEqual(session)
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows the localized invalid credentials error from the API', async () => {
+    const wrapper = await mountSuspended(LoginForm)
+
+    await wrapper.get('#login-email').setValue('user@nornis.local')
+    await wrapper.get('#login-password').setValue('wrong')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Неверный email или пароль.')
+    expect(getSession()).toBeNull()
+    expect(wrapper.emitted('success')).toBeUndefined()
+  })
+
+  it('shows a localized network error and supports the English locale', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('offline')
+      })
+    )
+    const wrapper = await mountSuspended(LoginForm)
+
+    await wrapper.get('#login-email').setValue('user@nornis.local')
+    await wrapper.get('#login-password').setValue('secret')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Не удалось связаться с сервером. Попробуйте ещё раз.')
+
+    const nuxtApp = useNuxtApp()
+    await nuxtApp.$i18n.setLocale('en')
+    const english = await mountSuspended(LoginForm)
+    expect(english.text()).toContain('Sign in')
+    expect(english.text()).toContain('Email')
+    expect(english.text()).toContain('Password')
+    await nuxtApp.$i18n.setLocale('ru')
+  })
+
+  it('renders the login page and redirects to the app after success', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        accessToken: 'access-1',
+        refreshToken: 'refresh-1',
+        expiresIn: 900,
+        user
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await mountSuspended(LoginPage)
+
+    expect(wrapper.text()).toContain('Вход')
+    expect(wrapper.text()).toContain('Войдите с учётной записью, выданной администратором.')
+
+    await wrapper.get('#login-email').setValue(user.email)
+    await wrapper.get('#login-password').setValue('secret')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(getSession()).toEqual(session)
+    expect(navigateToMock).toHaveBeenCalledWith('/app', { replace: true })
+  })
+
+  it('redirects an authenticated visitor away from the login page', async () => {
+    setSession(session)
+    await mountSuspended(LoginPage)
+    await flushPromises()
+
+    expect(navigateToMock).toHaveBeenCalledWith('/app', { replace: true })
+  })
+
+  it('redirects unauthenticated visitors from the app page to login', async () => {
+    const wrapper = await mountSuspended(AppPage)
+    await flushPromises()
+
+    expect(navigateToMock).toHaveBeenCalledWith('/app/login', { replace: true })
+    expect(wrapper.text()).toBe('')
+  })
+
+  it('shows the signed-in user, role and logout, then redirects after logout', async () => {
+    setSession(session)
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 204 })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await mountSuspended(AppPage)
+
+    expect(wrapper.text()).toContain('user@nornis.local')
+    expect(wrapper.text()).toContain('Пользователь')
+    expect(wrapper.text()).toContain('Вы вошли как')
+
+    const logoutButton = wrapper.findAll('button').find((button) => button.text().includes('Выйти'))
+    expect(logoutButton).toBeDefined()
+    await logoutButton!.trigger('click')
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:3001/api/auth/logout',
+      expect.objectContaining({ method: 'POST' })
+    )
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(String(init.body))).toEqual({ refreshToken: 'refresh-1' })
+    expect(getSession()).toBeNull()
+    expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull()
+    expect(navigateToMock).toHaveBeenCalledWith('/app/login', { replace: true })
+  })
+
+  it('shows the admin role label', async () => {
+    setSession({ ...session, user: { ...user, id: 2, email: 'admin@nornis.local', role: 'ADMIN' } })
+    const wrapper = await mountSuspended(AppPage)
+
+    expect(wrapper.text()).toContain('admin@nornis.local')
+    expect(wrapper.text()).toContain('Администратор')
+  })
+})

@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. The application shell is available at `/app` (`/ru/app` and `/en/app` also work through i18n routing).
+Open `http://localhost:3000`. Sign in at `/app/login` (English: `/en/app/login`) with a seeded account, then open `/app` (`/ru/app` and `/en/app` also work through i18n routing). The frontend session is stored in `localStorage`; see [`docs/en/specifications/auth/authentication.md`](../../docs/en/specifications/auth/authentication.md) for behavior.
 
 ## Checks
 
@@ -32,9 +32,9 @@ npm run build
 
 ## Structure
 
-- `app/pages/` — Nuxt routes: landing and `/app` application shell.
-- `app/features/` — FSD feature slices, such as `locale-switcher` and `theme-switcher`.
-- `app/shared/` — shared UI and utilities, including shadcn-vue components.
+- `app/pages/` — Nuxt routes: landing, `/app` application shell and `/app/login`.
+- `app/features/` — FSD feature slices: `auth`, `locale-switcher` and `theme-switcher`.
+- `app/shared/` — shared API client (`api`), auth session (`auth`), UI components (`ui`) and utilities (`lib`).
 - `i18n/locales/` — Russian and English interface messages.
 - `tests/nuxt/` — Nuxt-environment tests with Vitest and `@nuxt/test-utils`.
 - `vitest.config.ts` — Vitest configuration.

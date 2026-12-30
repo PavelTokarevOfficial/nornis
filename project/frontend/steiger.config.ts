@@ -16,10 +16,21 @@ export default defineConfig([
     }
   },
   {
-    // These switchers are shared by the landing page and the app page.
-    files: ['./app/features/locale-switcher/**', './app/features/theme-switcher/**'],
+    // These switches are shared by the landing and app pages.
+    files: [
+      './app/features/locale-switcher/**',
+      './app/features/theme-switcher/**',
+      './app/features/auth/**'
+    ],
     rules: {
       'fsd/insignificant-slice': 'off'
+    }
+  },
+  {
+    // Shared session storage lives in shared/auth; the feature owns login/logout actions.
+    files: ['./app/features/auth/**'],
+    rules: {
+      'fsd/ambiguous-slice-names': 'off'
     }
   }
 ])

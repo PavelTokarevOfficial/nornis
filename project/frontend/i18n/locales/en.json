@@ -81,13 +81,45 @@
         "description": "Plots and scenes created together with the AI screenwriter."
       }
     },
-    "notice": "Authentication and world management arrive in the next stages. The app shell runs in client-side mode."
+    "notice": "World, character and story workspaces arrive in the next stages. The app shell runs in client-side mode."
   },
   "meta": {
     "landingTitle": "AI screenwriter for fictional universes",
-    "appTitle": "Workspace"
+    "appTitle": "Workspace",
+    "loginTitle": "Sign in"
   },
   "theme": {
     "toggle": "Toggle theme"
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "description": "Sign in with the account issued by an administrator.",
+      "email": "Email",
+      "emailPlaceholder": "Enter your email",
+      "password": "Password",
+      "passwordPlaceholder": "Enter your password",
+      "submit": "Sign in",
+      "submitting": "Signing in…"
+    },
+    "logout": {
+      "submit": "Sign out",
+      "submitting": "Signing out…"
+    },
+    "session": {
+      "signedInAs": "Signed in as"
+    },
+    "roles": {
+      "ADMIN": "Administrator",
+      "USER": "User"
+    },
+    "errors": {
+      "required": "Enter your email and password.",
+      "invalidEmail": "Enter a valid email address.",
+      "invalidCredentials": "Invalid email or password.",
+      "validation": "Check the entered details and try again.",
+      "network": "Could not reach the server. Try again.",
+      "generic": "Could not sign in. Try again."
+    }
   }
 }

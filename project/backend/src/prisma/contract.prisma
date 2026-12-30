@@ -5,8 +5,34 @@ capabilities {
   +postgresDriver
 }
 
+enum Role {
+  @@type("pg/text@1")
+  ADMIN = "ADMIN"
+  USER = "USER"
+}
+
 model User {
-  id        Int      @id @default(autoincrement())
-  createdAt DateTime @default(now()) @onCreate(now())
-  updatedAt temporal.UpdatedAt
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(USER)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now()) @onCreate(now())
+  updatedAt    temporal.UpdatedAt
+}
+
+model RefreshToken {
+  id              String    @id
+  familyId        String
+  userId          String
+  createdAt       DateTime
+  expiresAt       DateTime
+  familyExpiresAt DateTime
+  usedAt          DateTime?
+  revoked         Boolean   @default(false)
+  claims          Json(storage: jsonb)?
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([familyExpiresAt])
 }
