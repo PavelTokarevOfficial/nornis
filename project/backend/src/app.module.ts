@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
 import { validateEnv } from './config/env.js';
 import { HealthModule } from './health/health.module.js';
 import { AiModule } from './ai/ai.module.js';
@@ -15,6 +17,21 @@ import { WorldsModule } from './worlds/worlds.module.js';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     PrismaModule,
+    AuthenticationModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        accessToken: {
+          key: config.getOrThrow<string>('JWT_SECRET'),
+          ttl: '15m',
+        },
+        refreshToken: {
+          ttl: '30d',
+          absoluteTtl: '30d',
+        },
+      }),
+    }),
+    AuthorizationModule.forRoot(),
     HealthModule,
     UsersModule,
     AuthModule,

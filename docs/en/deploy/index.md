@@ -14,12 +14,13 @@ This section applies when choosing infrastructure and application publishing set
 
 Docker Compose launches four services: `frontend`, `backend`, `postgres` and `minio`. The `minio` service uses the MinIO-compatible Silo image (`pgsty/silo`); the service name and environment variables remain MinIO-compatible.
 
-1. Copy `.env.example` to `.env` and fill in local values such as `PROXYAPI_API_KEY` and `AI_MODEL`.
+1. Copy `.env.example` to `.env` and fill in local values such as `PROXYAPI_API_KEY` and `AI_MODEL`. Replace `JWT_SECRET` outside local development.
 2. Run `docker compose up --build`.
 3. Open the frontend at `http://localhost:3000`, the backend liveness check at `http://localhost:3001/api/health`, and readiness at `http://localhost:3001/api/health/ready`.
 4. The storage API is available at `http://localhost:9000` and its console at `http://localhost:9001`.
+5. Sign in at `http://localhost:3000/app/login` with a seeded account: `admin@gmail.com` / `admin` or `user@gmail.com` / `user`.
 
-On backend start, Compose applies the Prisma contract to the database with `npm run db:update` before starting the NestJS watch server. Both application services have Docker health checks; `docker compose ps` shows their status.
+On backend start, Compose applies the Prisma contract to the database with `npm run db:update` and runs the idempotent seeder with `npm run db:seed` before starting the NestJS watch server. The seeder creates missing seed accounts and skips existing accounts, including soft-deleted ones. Both application services have Docker health checks; `docker compose ps` shows their status.
 
 Local checks outside Docker:
 
@@ -46,4 +47,4 @@ For the application, only the local development environment is defined. Producti
 
 ### Configuration
 
-Environment variables are set in `.env`, which MUST NOT be committed. The template is stored in `.env.example`. Backend variables are additionally validated at startup from the schema in `project/backend/src/config/env.ts`; invalid values stop the container at boot. Docker Compose maps local Postgres and storage credentials into `DATABASE_URL` and `S3_*` variables for the backend container.
+Environment variables are set in `.env`, which MUST NOT be committed. The template is stored in `.env.example`. Backend variables are additionally validated at startup from the schema in `project/backend/src/config/env.ts`; invalid values stop the container at boot. `JWT_SECRET` MUST be at least 32 bytes. Seed credentials are fixed in the seeder code and are not configured through environment variables. Docker Compose maps local Postgres and storage credentials into `DATABASE_URL` and `S3_*` variables for the backend container.

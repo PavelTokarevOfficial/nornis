@@ -10,6 +10,8 @@ This document defines the baseline Git rules. The team can refine them for its o
 
 ## Commits
 
+- The agent MUST NOT commit or push changes automatically when finishing a task, after implementation or after tests pass.
+- Create a commit and push changes only after the developer explicitly asks for it following testing and review.
 - The commit message describes the change in the imperative mood: `add ...`, `fix ...`, `update ...`.
 - One commit — one logical change.
 - A commit must not contain secrets, temporary files or generated artifacts.
@@ -24,9 +26,11 @@ Before creating a pull request:
 3. Describe what changed and why, and reference related tasks and decisions.
 4. Check that documentation is updated in both language versions if it was affected.
 
-## Pushing changes on developer request
+## Committing and pushing on developer request
 
-The developer command "отправляй в гит" ("send to git", "отправь в гит", "push") starts the following procedure:
+The agent MUST wait for the developer to test and review the changes and explicitly allow committing or pushing.
+
+The developer command "отправляй в гит" ("send to git", "отправь в гит", "push", or an explicit request to commit) starts the following procedure:
 
 1. Verify that the changes belong to the current task and are ready to commit.
 2. If the current branch is `main` or is not the current task branch, create a task branch from `main` (for example, `feature/<name>`). If already on the task branch, use it.
@@ -37,6 +41,7 @@ The developer command "отправляй в гит" ("send to git", "отпра
 
 Rules:
 
+- The agent MUST NOT create commits or push changes before the developer explicitly allows it after testing and review.
 - The agent MUST NOT push commits to `main` or bypass branch protection.
 - The agent MUST NOT force-push without separate approval.
 - After the command, the developer stays on `main` and can update it (`git pull`) after the pull request or merge request is merged.

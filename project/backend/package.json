@@ -23,9 +23,12 @@
     "contract:emit": "prisma contract emit",
     "db:update": "prisma db update --yes",
     "db:init": "prisma db init --yes",
-    "db:migrate": "prisma db migrate --yes"
+    "db:migrate": "prisma db migrate --yes",
+    "db:seed": "tsx src/prisma/seed.ts"
   },
   "dependencies": {
+    "@nestjs/authentication": "^1.1.0",
+    "@nestjs/authorization": "^1.0.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.2",
     "@nestjs/core": "^12.0.1",
@@ -60,6 +63,7 @@
     "prisma": "^8.0.1",
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
+    "tsx": "^4.23.18",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
     "vitest": "^5.1.2"

@@ -43,7 +43,12 @@ const ruSidebar = [
     text: 'Спецификации',
     collapsed: true,
     items: [
-      { text: 'Index', link: '/specifications/' }
+      { text: 'Index', link: '/specifications/' },
+      { text: 'Аутентификация', link: '/specifications/auth/' },
+      {
+        text: 'Аутентификация и учётные записи',
+        link: '/specifications/auth/authentication'
+      }
     ]
   },
   {
@@ -98,7 +103,12 @@ const enSidebar = [
     text: 'Specifications',
     collapsed: true,
     items: [
-      { text: 'Index', link: '/en/specifications/' }
+      { text: 'Index', link: '/en/specifications/' },
+      { text: 'Authentication', link: '/en/specifications/auth/' },
+      {
+        text: 'Authentication and accounts',
+        link: '/en/specifications/auth/authentication'
+      }
     ]
   },
   {

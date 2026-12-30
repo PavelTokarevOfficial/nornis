@@ -30,6 +30,10 @@ Grouping rules:
 
 VitePress automatically builds routes for nested files: `docs/ru/specifications/home/reviews.md` is available at `/specifications/home/reviews`, and the English version at `/en/specifications/home/reviews`. When adding or renaming pages, update navigation in `docs/.vitepress/config.mts` for both locales.
 
+## Groups
+
+- [Authentication](./auth/) — accounts, sign-in, token refresh, sign-out and route protection.
+
 ## Specification statuses
 
 - **Draft** — the requirement is under discussion or not approved yet.

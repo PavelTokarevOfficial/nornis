@@ -7,6 +7,11 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   DATABASE_URL: z.string().min(1),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  JWT_SECRET: z
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, {
+      message: 'JWT_SECRET must be at least 32 bytes long',
+    }),
   PROXYAPI_BASE_URL: z.string().url().default('https://api.proxyapi.ru/v1'),
   PROXYAPI_API_KEY: z.string().optional(),
   AI_MODEL: z.string().optional(),
