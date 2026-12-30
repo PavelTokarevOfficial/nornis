@@ -5,7 +5,10 @@ Run before reporting a task as done.
 - [ ] The change matches the agreed requirements; no unapproved scope.
 - [ ] Code is in `project/`; no framework, dependencies or business logic were added unless requested.
 - [ ] Dependencies and project scaffolding were installed via official CLI or package manager with current stable versions; `package.json` was not hand-edited.
-- [ ] Tests or manual checks are done for the affected area.
+- [ ] Automated tests are added or updated for new features, behavior changes and bug fixes on all affected frontend and backend parts; relevant tests pass.
+- [ ] Tests verify requirements and contracts and are not weakened or adjusted to match implementation output.
+- [ ] Manual checks cover the affected user scenarios where needed.
+- [ ] Error cases and edge cases are handled explicitly; user-facing errors are meaningful and do not leak internals.
 - [ ] Code review points from `docs/en/foundation/review-and-testing.md` are addressed.
 - [ ] New features have a specification in the matching group under `docs/*/specifications/` on both languages; group `index.md` is updated if needed.
 - [ ] Filled docs no longer contain "This section is empty for now" or "This page is empty for now"; the About project page and architecture agreed during the task are recorded in both languages.

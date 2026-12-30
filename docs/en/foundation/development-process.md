@@ -10,7 +10,7 @@ This document describes the recommended process for working on a task. It is not
 4. **Architecture approval.** Agree on decisions that affect project structure, service interaction, data storage or integrations.
 5. **Prototyping (when needed).** Validate a risky assumption with minimal code or an example, without presenting a prototype as a finished solution.
 6. **Implementation.** Write code according to the agreed requirements and architecture.
-7. **Testing.** Verify the main scenario, edge cases and regressions in the affected area.
+7. **Testing.** Write or update automated tests for affected frontend and backend parts, run them and verify the main scenario, edge cases and regressions in the affected area.
 8. **Code review.** Check readability, responsibility boundaries, error handling, security and compliance with requirements.
 9. **Documentation update.** Update specifications, architecture, the About project page and both language versions.
 
@@ -19,7 +19,7 @@ This document describes the recommended process for working on a task. It is not
 | Task type | What is usually needed |
 | --- | --- |
 | Typo, small text or style fix | Change and quick self-check |
-| Small bug fix | Brief root-cause analysis, fix, test or verification, documentation note if behavior changes |
+| Small bug fix | Brief root-cause analysis, fix, automated test, documentation note if behavior changes |
 | New feature | Requirements analysis, specification, solution approval, implementation, tests, review, documentation update |
 | Architectural change | Full cycle with separate architecture approval and a documented decision |
 

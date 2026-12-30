@@ -13,6 +13,19 @@ The AI agent acts as a technical partner to the developer, not a code generator.
 - **No Overengineering.** Avoid unjustified complexity and speculative "for the future" solutions without confirmed need.
 - **Architecture Awareness.** Consider the impact of a change on the whole system: components, data, contracts, integrations, infrastructure.
 
+## Error handling
+
+- Input data MUST be validated at system boundaries: API requests, external services, storage and user input.
+- Errors MUST be handled explicitly at the level where the code has enough context to react.
+- Exceptions MUST NOT be swallowed silently. Empty `catch` blocks and unhandled rejected promises are prohibited.
+- Failures MUST NOT be masked as successful responses or plausible default values when the operation failed.
+- Backend errors MUST use consistent HTTP status codes and a structured response body. Validation, authentication, authorization, not-found and conflict errors MUST be distinguishable.
+- Error messages for users and clients MUST be understandable and MUST NOT expose stack traces, secrets or internal implementation details.
+- Frontend requests and actions MUST handle failure states explicitly and show an understandable error to the user where applicable.
+- Resources and connections MUST be released on both success and failure paths.
+- Error logs MUST contain enough context for diagnosis and MUST NOT contain secrets or sensitive personal data.
+- Tests MUST cover error and edge cases, not only the happy path.
+
 ## Agent behavior
 
 - The agent does not automatically agree with every developer suggestion.

@@ -10,4 +10,40 @@ This section applies when choosing infrastructure and application publishing set
 
 ## Content
 
-This section is empty for now.
+### Local development
+
+Docker Compose launches four services: `frontend`, `backend`, `postgres` and `minio`. The `minio` service uses the MinIO-compatible Silo image (`pgsty/silo`); the service name and environment variables remain MinIO-compatible.
+
+1. Copy `.env.example` to `.env` and fill in local values such as `PROXYAPI_API_KEY` and `AI_MODEL`.
+2. Run `docker compose up --build`.
+3. Open the frontend at `http://localhost:3000`, the backend liveness check at `http://localhost:3001/api/health`, and readiness at `http://localhost:3001/api/health/ready`.
+4. The storage API is available at `http://localhost:9000` and its console at `http://localhost:9001`.
+
+On backend start, Compose applies the Prisma contract to the database with `npm run db:update` before starting the NestJS watch server. Both application services have Docker health checks; `docker compose ps` shows their status.
+
+Local checks outside Docker:
+
+```bash
+# Frontend
+cd project/frontend
+npm test && npm run typecheck && npm run lint && npm run format:check && npm run steiger && npm run build
+
+# Backend
+cd project/backend
+npm run build && npm run lint && npm test && npm run test:e2e
+```
+
+### Documentation publishing
+
+GitHub Pages publishes the documentation from `.github/workflows/deploy.yml`. The workflow runs on pushes to `main` and on manual dispatch. The Pages source MUST be configured as GitHub Actions (`build_type: workflow`).
+
+- Published documentation: `https://paveltokarevofficial.github.io/nornis/`.
+- The workflow sets `BASE_PATH` for the repository path and builds VitePress to `docs/.vitepress/dist`.
+
+### Environments
+
+For the application, only the local development environment is defined. Production environment, application CI/CD and rollback strategy are not chosen yet. Documentation publishing uses GitHub Pages.
+
+### Configuration
+
+Environment variables are set in `.env`, which MUST NOT be committed. The template is stored in `.env.example`. Backend variables are additionally validated at startup from the schema in `project/backend/src/config/env.ts`; invalid values stop the container at boot. Docker Compose maps local Postgres and storage credentials into `DATABASE_URL` and `S3_*` variables for the backend container.
