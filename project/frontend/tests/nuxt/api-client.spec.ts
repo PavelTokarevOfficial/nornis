@@ -6,7 +6,7 @@ const BASE_URL = 'http://api.test/api'
 const SESSION: AuthSession = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
-  user: { id: 1, email: 'user@nornis.local', role: 'USER' }
+  user: { id: 1, email: 'user@gmail.com', role: 'USER' }
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -34,7 +34,7 @@ describe('shared/api client', () => {
 
     const result = await api.request<{ id: number }>('/auth/me', {
       method: 'POST',
-      body: { email: 'user@nornis.local' }
+      body: { email: 'user@gmail.com' }
     })
 
     expect(result).toEqual({ id: 1 })
@@ -44,7 +44,7 @@ describe('shared/api client', () => {
     const headers = init.headers as Headers
     expect(headers.get('Authorization')).toBe('Bearer access-1')
     expect(headers.get('Content-Type')).toBe('application/json')
-    expect(init.body).toBe(JSON.stringify({ email: 'user@nornis.local' }))
+    expect(init.body).toBe(JSON.stringify({ email: 'user@gmail.com' }))
   })
 
   it('returns undefined for 204 responses', async () => {
@@ -70,7 +70,7 @@ describe('shared/api client', () => {
             401
           )
         }
-        return jsonResponse({ id: 1, email: 'user@nornis.local', role: 'USER' })
+        return jsonResponse({ id: 1, email: 'user@gmail.com', role: 'USER' })
       }
       if (url === `${BASE_URL}/auth/refresh`) {
         return jsonResponse({ accessToken: 'access-2', refreshToken: 'refresh-2' })
@@ -84,7 +84,7 @@ describe('shared/api client', () => {
 
     const result = await api.request('/auth/me')
 
-    expect(result).toEqual({ id: 1, email: 'user@nornis.local', role: 'USER' })
+    expect(result).toEqual({ id: 1, email: 'user@gmail.com', role: 'USER' })
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(getSession()).toEqual({
       ...SESSION,
@@ -197,7 +197,7 @@ describe('shared/api client', () => {
     await expect(
       api.request('/auth/login', {
         method: 'POST',
-        body: { email: 'user@nornis.local', password: 'wrong' },
+        body: { email: 'user@gmail.com', password: 'wrong' },
         retryOnUnauthorized: false
       })
     ).rejects.toMatchObject({

@@ -14,6 +14,11 @@ export interface SeedResult {
   skipped: string[];
 }
 
+export const SEED_ACCOUNTS: readonly SeedAccount[] = [
+  { email: 'admin@gmail.com', password: 'admin', role: 'ADMIN' },
+  { email: 'user@gmail.com', password: 'user', role: 'USER' },
+];
+
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -25,7 +30,7 @@ function normalizeEmail(email: string): string {
  */
 export async function seedUsers(
   client: SeedClient,
-  accounts: SeedAccount[],
+  accounts: readonly SeedAccount[],
   passwordHasher: PasswordHasher,
 ): Promise<SeedResult> {
   const result: SeedResult = { created: [], skipped: [] };

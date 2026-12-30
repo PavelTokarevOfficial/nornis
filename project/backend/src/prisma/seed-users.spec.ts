@@ -1,13 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import { db } from './db.js';
-import { seedUsers } from './seed-users.js';
+import { SEED_ACCOUNTS, seedUsers } from './seed-users.js';
 
 const passwordHasher = new PasswordHasher({ logN: 10 });
 
 describe('seedUsers', () => {
   const createdIds: number[] = [];
   const emails: string[] = [];
+
+  it('defines the fixed development accounts in code', () => {
+    expect(SEED_ACCOUNTS).toEqual([
+      { email: 'admin@gmail.com', password: 'admin', role: 'ADMIN' },
+      { email: 'user@gmail.com', password: 'user', role: 'USER' },
+    ]);
+  });
 
   function uniqueEmail(): string {
     const email = `seed-test-${randomUUID()}@example.com`;
@@ -32,8 +39,8 @@ describe('seedUsers', () => {
     const adminEmail = uniqueEmail().toUpperCase();
     const userEmail = uniqueEmail();
     const accounts = [
-      { email: adminEmail, password: 'admin-password', role: 'ADMIN' as const },
-      { email: userEmail, password: 'user-password', role: 'USER' as const },
+      { email: adminEmail, password: 'admin', role: 'ADMIN' as const },
+      { email: userEmail, password: 'user', role: 'USER' as const },
     ];
 
     const hashSpy = vi.spyOn(passwordHasher, 'hash');
@@ -55,12 +62,12 @@ describe('seedUsers', () => {
     expect(user!.role).toBe('USER');
     expect(admin!.deletedAt).toBeNull();
     expect(user!.deletedAt).toBeNull();
-    expect(admin!.passwordHash).not.toBe('admin-password');
+    expect(admin!.passwordHash).not.toBe('admin');
     await expect(
-      passwordHasher.verify('admin-password', admin!.passwordHash),
+      passwordHasher.verify('admin', admin!.passwordHash),
     ).resolves.toBe(true);
     await expect(
-      passwordHasher.verify('user-password', user!.passwordHash),
+      passwordHasher.verify('user', user!.passwordHash),
     ).resolves.toBe(true);
 
     hashSpy.mockClear();

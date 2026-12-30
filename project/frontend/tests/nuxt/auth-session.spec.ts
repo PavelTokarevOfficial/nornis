@@ -15,7 +15,7 @@ const BASE_URL = 'http://api.test/api'
 const SESSION: AuthSession = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
-  user: { id: 1, email: 'user@nornis.local', role: 'USER' }
+  user: { id: 1, email: 'user@gmail.com', role: 'USER' }
 }
 
 function jsonResponse(body: unknown, status = 200): Response {

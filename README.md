@@ -24,10 +24,10 @@
 
 ## Быстрый старт
 
-1. Скопируйте `.env.example` в `.env` и при необходимости заполните значения. Вне локальной разработки замените `JWT_SECRET` и пароли seeder-а.
+1. Скопируйте `.env.example` в `.env` и при необходимости заполните значения. Вне локальной разработки замените `JWT_SECRET`.
 2. Запустите `docker compose up --build`.
 3. Откройте frontend: `http://localhost:3000`, API: `http://localhost:3001/api/health`.
-4. Войдите на `http://localhost:3000/app/login` с учётной записью `admin@nornis.local` или `user@nornis.local` и паролем из `SEED_ADMIN_PASSWORD` или `SEED_USER_PASSWORD` в `.env` (dev-значения по умолчанию есть в `.env.example`).
+4. Войдите на `http://localhost:3000/app/login` с учётной записью `admin@gmail.com` / `admin` или `user@gmail.com` / `user`.
 
 Backend при старте применяет контракт Prisma и запускает идемпотентный seeder; повторный запуск не изменяет существующие и мягко удалённые учётные записи. Проверка готовности базы данных: `GET http://localhost:3001/api/health/ready`.
 

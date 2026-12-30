@@ -10,7 +10,7 @@ The intended way to run the backend is Docker Compose from the repository root:
 docker compose up --build
 ```
 
-For local runs without Docker, copy `.env.example` to `.env`, set `JWT_SECRET` and the seed passwords, start PostgreSQL, and run:
+For local runs without Docker, copy `.env.example` to `.env`, set `JWT_SECRET`, start PostgreSQL, and run:
 
 ```bash
 npm install
@@ -25,7 +25,7 @@ The API is served under `/api`. Health endpoints:
 - `GET /api/health` — liveness.
 - `GET /api/health/ready` — readiness, including a database check.
 
-Authentication endpoints and behavior are documented in [`docs/en/specifications/auth/authentication.md`](../../docs/en/specifications/auth/authentication.md). `npm run db:seed` creates `admin@nornis.local` and `user@nornis.local` from `SEED_ADMIN_PASSWORD` and `SEED_USER_PASSWORD`; it is idempotent and does not modify or revive existing soft-deleted accounts.
+Authentication endpoints and behavior are documented in [`docs/en/specifications/auth/authentication.md`](../../docs/en/specifications/auth/authentication.md). `npm run db:seed` creates `admin@gmail.com` / `admin` and `user@gmail.com` / `user` from credentials fixed in code; it is idempotent and does not modify or revive existing soft-deleted accounts.
 
 ## Checks
 
@@ -40,7 +40,7 @@ npm run test:e2e
 
 - `src/<module>/` — one NestJS module per domain: `auth`, `users`, `worlds`, `characters`, `stories`, `ai`, `storage`. `auth` and `users` implement authentication, policies and account lookup.
 - `src/common/` — global API error filter.
-- `src/config/` — environment validation, including `JWT_SECRET` and seed passwords.
+- `src/config/` — environment validation, including `JWT_SECRET`.
 - `src/prisma/` — Prisma 8 contract, generated client, NestJS module, idempotent seeder (`seed.ts`, `seed-users.ts`) and database access.
 - `src/health/` — health endpoints.
 - `migrations/` — Prisma migration snapshots and database refs.

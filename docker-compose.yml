@@ -54,8 +54,6 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-nornis}:${POSTGRES_PASSWORD:-nornis}@postgres:5432/${POSTGRES_DB:-nornis}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       JWT_SECRET: ${JWT_SECRET:-local-dev-jwt-secret-change-me-at-least-32-bytes}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-admin-dev-password}
-      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-user-dev-password}
       PROXYAPI_BASE_URL: ${PROXYAPI_BASE_URL:-https://api.proxyapi.ru/v1}
       PROXYAPI_API_KEY: ${PROXYAPI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}

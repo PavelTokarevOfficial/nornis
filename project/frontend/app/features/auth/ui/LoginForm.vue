@@ -11,8 +11,9 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const api = useApi()
 
-const email = ref('')
-const password = ref('')
+// Temporary development convenience: prefill the seeded admin account.
+const email = ref('admin@gmail.com')
+const password = ref('admin')
 const error = ref<string | null>(null)
 const submitting = ref(false)
 

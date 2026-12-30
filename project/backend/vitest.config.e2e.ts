@@ -10,8 +10,6 @@ export default defineConfig({
       NODE_ENV: 'test',
       DATABASE_URL: 'postgresql://nornis:nornis@localhost:5432/nornis',
       JWT_SECRET: 'test-jwt-secret-that-is-at-least-32-bytes-long',
-      SEED_ADMIN_PASSWORD: 'admin-seed-test-password',
-      SEED_USER_PASSWORD: 'user-seed-test-password',
     },
   },
 });

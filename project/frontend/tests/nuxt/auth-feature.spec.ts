@@ -6,7 +6,7 @@ import { login, logout } from '@/features/auth'
 const SESSION = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
-  user: { id: 7, email: 'user@nornis.local', role: 'USER' as const }
+  user: { id: 7, email: 'user@gmail.com', role: 'USER' as const }
 }
 
 function createApiMock() {
@@ -31,7 +31,7 @@ describe('features/auth actions', () => {
     })
 
     const result = await login(api, {
-      email: 'user@nornis.local',
+      email: 'user@gmail.com',
       password: 'secret'
     })
 
@@ -40,7 +40,7 @@ describe('features/auth actions', () => {
     expect(JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) ?? 'null')).toEqual(SESSION)
     expect(api.request).toHaveBeenCalledWith('/auth/login', {
       method: 'POST',
-      body: { email: 'user@nornis.local', password: 'secret' },
+      body: { email: 'user@gmail.com', password: 'secret' },
       retryOnUnauthorized: false
     })
   })
@@ -51,9 +51,9 @@ describe('features/auth actions', () => {
       new ApiError(401, 'invalid_credentials', 'Invalid email or password')
     )
 
-    await expect(
-      login(api, { email: 'user@nornis.local', password: 'wrong' })
-    ).rejects.toMatchObject({ code: 'invalid_credentials' })
+    await expect(login(api, { email: 'user@gmail.com', password: 'wrong' })).rejects.toMatchObject({
+      code: 'invalid_credentials'
+    })
     expect(getSession()).toBeNull()
     expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull()
   })
@@ -62,9 +62,9 @@ describe('features/auth actions', () => {
     const api = createApiMock()
     api.request.mockResolvedValue({ accessToken: 'only-one' })
 
-    await expect(
-      login(api, { email: 'user@nornis.local', password: 'secret' })
-    ).rejects.toMatchObject({ code: 'invalid_response', status: 502 })
+    await expect(login(api, { email: 'user@gmail.com', password: 'secret' })).rejects.toMatchObject(
+      { code: 'invalid_response', status: 502 }
+    )
     expect(getSession()).toBeNull()
   })
 

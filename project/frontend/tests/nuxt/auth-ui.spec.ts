@@ -10,7 +10,7 @@ import { AUTH_STORAGE_KEY, clearSession, getSession, setSession } from '@/shared
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
 mockNuxtImport('navigateTo', () => navigateToMock)
 
-const user = { id: 1, email: 'user@nornis.local', role: 'USER' as const }
+const user = { id: 1, email: 'user@gmail.com', role: 'USER' as const }
 const session = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
@@ -59,12 +59,21 @@ describe('auth UI', () => {
     localStorage.clear()
   })
 
+  it('prefills the temporary development admin credentials', async () => {
+    const wrapper = await mountSuspended(LoginForm)
+
+    expect((wrapper.get('#login-email').element as HTMLInputElement).value).toBe('admin@gmail.com')
+    expect((wrapper.get('#login-password').element as HTMLInputElement).value).toBe('admin')
+  })
+
   it('validates the login form locally and shows localized errors', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await mountSuspended(LoginForm)
     const form = wrapper.get('form')
 
+    await wrapper.get('#login-email').setValue('')
+    await wrapper.get('#login-password').setValue('')
     await form.trigger('submit')
     expect(wrapper.text()).toContain('Введите email и пароль.')
     expect(fetchMock).not.toHaveBeenCalled()
@@ -82,7 +91,7 @@ describe('auth UI', () => {
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await mountSuspended(LoginForm)
 
-    await wrapper.get('#login-email').setValue('user@nornis.local')
+    await wrapper.get('#login-email').setValue('user@gmail.com')
     await wrapper.get('#login-password').setValue('secret')
     await wrapper.get('form').trigger('submit')
     await nextTick()
@@ -112,7 +121,7 @@ describe('auth UI', () => {
   it('shows the localized invalid credentials error from the API', async () => {
     const wrapper = await mountSuspended(LoginForm)
 
-    await wrapper.get('#login-email').setValue('user@nornis.local')
+    await wrapper.get('#login-email').setValue('user@gmail.com')
     await wrapper.get('#login-password').setValue('wrong')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -131,7 +140,7 @@ describe('auth UI', () => {
     )
     const wrapper = await mountSuspended(LoginForm)
 
-    await wrapper.get('#login-email').setValue('user@nornis.local')
+    await wrapper.get('#login-email').setValue('user@gmail.com')
     await wrapper.get('#login-password').setValue('secret')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -161,6 +170,8 @@ describe('auth UI', () => {
 
     expect(wrapper.text()).toContain('Вход')
     expect(wrapper.text()).toContain('Войдите с учётной записью, выданной администратором.')
+    expect(wrapper.find('header').exists()).toBe(false)
+    expect(wrapper.find('a[href="/"]').exists()).toBe(true)
 
     await wrapper.get('#login-email').setValue(user.email)
     await wrapper.get('#login-password').setValue('secret')
@@ -195,9 +206,11 @@ describe('auth UI', () => {
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await mountSuspended(AppPage)
 
-    expect(wrapper.text()).toContain('user@nornis.local')
+    expect(wrapper.text()).toContain('user@gmail.com')
     expect(wrapper.text()).toContain('Пользователь')
     expect(wrapper.text()).toContain('Вы вошли как')
+    expect(wrapper.find('header').exists()).toBe(false)
+    expect(wrapper.find('a[href="/"]').exists()).toBe(true)
 
     const logoutButton = wrapper.findAll('button').find((button) => button.text().includes('Выйти'))
     expect(logoutButton).toBeDefined()
@@ -216,10 +229,10 @@ describe('auth UI', () => {
   })
 
   it('shows the admin role label', async () => {
-    setSession({ ...session, user: { ...user, id: 2, email: 'admin@nornis.local', role: 'ADMIN' } })
+    setSession({ ...session, user: { ...user, id: 2, email: 'admin@gmail.com', role: 'ADMIN' } })
     const wrapper = await mountSuspended(AppPage)
 
-    expect(wrapper.text()).toContain('admin@nornis.local')
+    expect(wrapper.text()).toContain('admin@gmail.com')
     expect(wrapper.text()).toContain('Администратор')
   })
 })

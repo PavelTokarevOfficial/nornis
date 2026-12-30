@@ -5,10 +5,10 @@ describe('UserPolicy', () => {
 
   it('allows both current roles with identical access', () => {
     expect(
-      policy.access({ id: 1, email: 'admin@nornis.local', role: 'ADMIN' }),
+      policy.access({ id: 1, email: 'admin@gmail.com', role: 'ADMIN' }),
     ).toBe(true);
     expect(
-      policy.access({ id: 2, email: 'user@nornis.local', role: 'USER' }),
+      policy.access({ id: 2, email: 'user@gmail.com', role: 'USER' }),
     ).toBe(true);
   });
 

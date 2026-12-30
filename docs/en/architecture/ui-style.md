@@ -25,12 +25,17 @@ The rules apply to the Nuxt application under `project/frontend/app/` and its sh
 - Keep generated components simple. Remove decorations that conflict with these rules, including shadows.
 - Use semantic color tokens from `app/assets/css/main.css` (`bg-background`, `text-foreground`, `bg-primary`, `text-muted-foreground`, and others) instead of hardcoded colors.
 
+## Layout
+
+- Only the landing page has a header.
+- The login and application pages MUST NOT have a header. They show a back-to-home control and theme and locale switchers in a minimal top row.
+
 ## Theme
 
 - The application supports light and dark themes. The active theme is controlled by the `dark` class on the `<html>` element.
 - Theme variables are defined in `app/assets/css/main.css` using shadcn-vue CSS variables.
 - The initial theme MUST be applied before hydration from the `nornis-theme` key in `localStorage`. When the key is missing or equals `auto`, the system color-scheme preference is used.
-- The theme switcher is an icon-only control in the `app/features/theme-switcher` slice. It is placed in the landing and app headers, toggles between light and dark themes and persists the choice.
+- The theme switcher is an icon-only control in the `app/features/theme-switcher` slice. It is placed in the landing header and in the top utility row of the login and application pages, toggles between light and dark themes and persists the choice.
 - Theme control labels MUST be localized in Russian and English.
 
 ## Accent
