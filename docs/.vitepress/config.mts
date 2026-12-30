@@ -35,6 +35,7 @@ const ruSidebar = [
     collapsed: true,
     items: [
       { text: 'Index', link: '/architecture/' },
+      { text: 'Стиль интерфейса', link: '/architecture/ui-style' },
       { text: 'Shortcut', link: '/architecture/shortcut' }
     ]
   },
@@ -89,6 +90,7 @@ const enSidebar = [
     collapsed: true,
     items: [
       { text: 'Index', link: '/en/architecture/' },
+      { text: 'UI style', link: '/en/architecture/ui-style' },
       { text: 'Shortcut', link: '/en/architecture/shortcut' }
     ]
   },

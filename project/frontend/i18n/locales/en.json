@@ -1,0 +1,93 @@
+{
+  "brand": "Nornis",
+  "nav": {
+    "app": "Open app",
+    "howItWorks": "How it works"
+  },
+  "landing": {
+    "badge": "AI screenwriter for fictional universes",
+    "title": "A universe that holds together",
+    "subtitle": "Describe the rules of your world and its characters, and AI helps you build coherent plots, spot contradictions and suggest unexpected turns.",
+    "primaryCta": "Get started",
+    "secondaryCta": "How it works",
+    "stepsTitle": "From world to story",
+    "stepsSubtitle": "Three foundations every story stands on.",
+    "steps": [
+      {
+        "title": "World and rules",
+        "description": "Genre, world laws, history and lore. Everything that sets the boundaries and makes the universe believable."
+      },
+      {
+        "title": "Characters",
+        "description": "Personality, motivation, facts and relationships. Characters whose actions follow from who they are."
+      },
+      {
+        "title": "Plot with AI",
+        "description": "The AI screenwriter suggests turns, checks cause and effect and looks for plot holes."
+      }
+    ],
+    "screenwriterTitle": "Not a text generator, but a creative partner",
+    "screenwriterSubtitle": "The AI screenwriter works like a co-author: notices contradictions, asks uncomfortable questions and proposes alternatives.",
+    "competencies": [
+      {
+        "title": "Dramaturgy",
+        "description": "Story structure, conflict, tension, climax and resolution."
+      },
+      {
+        "title": "Characters",
+        "description": "Personality, motivation, psychology, relationships and growth."
+      },
+      {
+        "title": "Worldbuilding",
+        "description": "Lore, history and world laws, and how they shape events."
+      },
+      {
+        "title": "Narrative",
+        "description": "Intrigue, plot twists, atmosphere, symbolism and information reveal."
+      },
+      {
+        "title": "Causality",
+        "description": "Every event has a cause and consequences."
+      },
+      {
+        "title": "Creativity",
+        "description": "Original ideas and unexpected plot moves."
+      },
+      {
+        "title": "Critical thinking",
+        "description": "Finding plot holes and reasoned alternatives."
+      }
+    ],
+    "ctaTitle": "Your universe is waiting for heroes",
+    "ctaSubtitle": "Bring your world, characters and plot together in one workspace.",
+    "ctaButton": "Open the app",
+    "footer": "Nornis — a workspace for authors, screenwriters and worldbuilders."
+  },
+  "app": {
+    "title": "Workspace",
+    "subtitle": "The app is ready to grow: your worlds, characters and stories will live here.",
+    "backToLanding": "Back to landing",
+    "sections": {
+      "worlds": {
+        "title": "Worlds",
+        "description": "Rules, lore and members. Public and private universes."
+      },
+      "characters": {
+        "title": "Characters",
+        "description": "Personality, motivation, facts and relationships within a world."
+      },
+      "stories": {
+        "title": "Stories",
+        "description": "Plots and scenes created together with the AI screenwriter."
+      }
+    },
+    "notice": "Authentication and world management arrive in the next stages. The app shell runs in client-side mode."
+  },
+  "meta": {
+    "landingTitle": "AI screenwriter for fictional universes",
+    "appTitle": "Workspace"
+  },
+  "theme": {
+    "toggle": "Toggle theme"
+  }
+}

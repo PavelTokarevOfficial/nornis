@@ -33,7 +33,7 @@ If a developer's solution is suboptimal, explain why and propose an alternative.
 | Architecture or integration change | `docs/en/architecture/index.md`, `docs/en/about.md`, `docs/en/foundation/development-process.md` |
 | Deployment / infrastructure | `docs/en/deploy/` |
 | Developer explicitly references Shortcut | `docs/en/architecture/shortcut.md` — do not read or apply without an explicit reference |
-| Testing or review | `docs/en/foundation/review-and-testing.md` |
+| Testing or review | `docs/en/foundation/review-and-testing.md`, testing Skills in `.agents/skills/` |
 | Git | `docs/en/foundation/git.md` |
 | Documentation update | `docs/en/foundation/documentation.md`, `docs/en/foundation/documentation-standard.md`, `.agents/rules/documentation-sync.md`, `.agents/checklists/documentation-sync.md` |
 | Tool-specific behavior | `.agents/tools/` |
@@ -58,6 +58,8 @@ Propose transitions explicitly; get approval before implementation. Small, safe 
 6. **Every new feature has a specification** in `docs/*/specifications/`; small fixes do not need new docs unless behavior changes.
 7. **Documentation matches implementation.** All project docs MUST follow `docs/en/foundation/documentation-standard.md`.
 8. **Use CLI and package manager for dependencies.** Scaffold projects and add libraries through official CLI or package manager commands with current stable versions. Do not hand-write versions in `package.json`. Details: `.agents/rules/dependencies.md`.
+9. **Write tests.** Add or update automated tests for every new feature, behavior change, bug fix and contract change on all affected frontend and backend parts. Derive expected behavior from requirements and contracts; do not weaken or adjust tests to match the implementation output. Run the relevant tests before finishing and use the testing Skills in `.agents/skills/`. Do not skip automated tests without explicit developer approval. Details: `docs/en/foundation/review-and-testing.md`.
+10. **Handle errors properly.** Validate inputs at boundaries, handle failures explicitly and return meaningful errors without leaking internals or secrets. Do not swallow exceptions or ignore unhandled async errors. Details: `docs/en/foundation/engineering-principles.md`.
 
 ## Project Workflows
 

@@ -14,7 +14,7 @@ This section stores only processes agreed for the current project. The project t
 
 ## Active workflow
 
-Active workflow: not selected.
+Active workflow: none. The project runs on Agent Foundation only.
 
 ## Workflow registry
 

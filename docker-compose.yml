@@ -1,0 +1,121 @@
+name: nornis
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nornis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nornis}
+      POSTGRES_DB: ${POSTGRES_DB:-nornis}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_USER:-nornis} -d ${POSTGRES_DB:-nornis}'
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    # Upstream MinIO community images are no longer published; Silo is a
+    # maintained MinIO-compatible S3 server with the same API and env vars.
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+    restart: unless-stopped
+    command: server /data --console-address ':9001'
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-nornis}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-nornis-secret}
+    ports:
+      - '${MINIO_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./project/backend
+      target: development
+    restart: unless-stopped
+    command: sh -c 'npm run db:update && npm run start:dev'
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nornis}:${POSTGRES_PASSWORD:-nornis}@postgres:5432/${POSTGRES_DB:-nornis}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      PROXYAPI_BASE_URL: ${PROXYAPI_BASE_URL:-https://api.proxyapi.ru/v1}
+      PROXYAPI_API_KEY: ${PROXYAPI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-nornis}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-nornis-secret}
+      S3_BUCKET: ${S3_BUCKET:-nornis}
+    ports:
+      - '${BACKEND_PORT:-3001}:3001'
+    volumes:
+      - ./project/backend:/app
+      - backend-node-modules:/app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/health').then((r) => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./project/frontend
+      target: development
+    restart: unless-stopped
+    command: npm run dev -- --host 0.0.0.0 --port 3000
+    environment:
+      NODE_ENV: development
+      NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-http://localhost:3001/api}
+    ports:
+      - '${FRONTEND_PORT:-3000}:3000'
+    volumes:
+      - ./project/frontend:/app
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/').then((r) => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  postgres-data:
+  minio-data:
+  backend-node-modules:
+  frontend-node-modules:
