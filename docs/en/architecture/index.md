@@ -35,7 +35,7 @@ The document applies to the code under `project/frontend/` and `project/backend/
 | Area | Technology |
 | --- | --- |
 | Frontend | Nuxt 4, Vue 3, TypeScript, Tailwind CSS, shadcn-vue, Pinia, VueUse, Lucide, `@nuxtjs/i18n`, `zod`, `vee-validate`, `@vee-validate/zod` |
-| Frontend quality | ESLint, Prettier, Steiger with `@feature-sliced/steiger-plugin` |
+| Frontend quality | ESLint, Prettier, Steiger with `@feature-sliced/steiger-plugin`, Nuxt DevTools |
 | Testing | Frontend: Vitest, `@nuxt/test-utils`, `@vue/test-utils`, `happy-dom`; backend: Vitest, `@nestjs/testing`, Supertest |
 | Backend | NestJS 12, TypeScript, npm |
 | Data | Prisma 8, PostgreSQL 18 |
@@ -46,7 +46,7 @@ The document applies to the code under `project/frontend/` and `project/backend/
 ## Frontend architecture
 
 - Nuxt 4 `app/` is the Nuxt application directory configured as `srcDir`: routing stays in `app/pages/`, layouts in `app/layouts/`, Nuxt plugins in `app/plugins/`, and static assets in `app/assets/`. The Nuxt shell contains no FSD slices.
-- Feature-Sliced Design (FSD) layers live at the frontend project root next to `app/`: `pages`, `widgets`, `features`, `entities`, `shared`. They are imported through the `~~/` root alias. The current implementation uses page slices (`landing`, `projects`, `login`, `project-detail`, `project-settings`, `project-members`), widget `project-shell`, features (`auth`, `locale-switcher`, `theme-switcher`), entity `project`, and `shared` (`api`, `session`, `lib`, `ui`). Because Nuxt 4 reserves root `shared/` for app-server shared code and externalizes it from the server bundle, `nuxt.config.ts` points `dir.shared` to the unused `app/shared`, leaving root `shared/` to the FSD layer.
+- Feature-Sliced Design (FSD) layers live at the frontend project root next to `app/`: `pages`, `widgets`, `features`, `entities`, `shared`. They are imported through the `~~/` root alias. The current implementation uses page slices (`landing`, `projects`, `login`, `project-detail`, `project-settings`, `project-members`), widget `project-shell`, features (`auth`, `locale-switcher`, `theme-switcher`), entity `project`, and `shared` (`api`, `session`, `lib`, `ui`). Because Nuxt 4 reserves root `shared/` for app-server shared code and externalizes it from the server bundle, `nuxt.config.ts` points `dir.shared` to the unused `app/shared`, leaving root `shared/` to the FSD layer. Tailwind CSS v4 only scans automatically from the CSS file directory, so `app/assets/css/main.css` declares `@source` for `app` and every root FSD layer.
 - Nuxt route files in `app/pages/**` are thin adapters that import and render the corresponding page component from `~~/pages/<slice>`. They MUST NOT contain state, API calls, navigation, validation, error mapping or handlers.
 - Page slices keep route-level composition in `ui`, page state and actions in `model`, and expose components through `index.ts`. Page-specific single-use dialogs, forms, schemas and composables live in their page slice; reusable multi-page actions live in `features`, and the shared project layout and project-page loading/access state live in `widgets/project-shell`.
 - UI components in page, widget, feature and entity slices MUST only compose markup and bind reusable `model` composables. They MUST NOT call API clients, run timers, map API errors, manage asynchronous business logic or perform navigation themselves. Entity models own entity behavior such as cover blob loading and previews; feature models own feature actions and form schemas; widget models own shell behavior.
