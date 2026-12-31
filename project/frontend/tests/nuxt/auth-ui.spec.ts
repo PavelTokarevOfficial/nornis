@@ -10,7 +10,7 @@ import { AUTH_STORAGE_KEY, clearSession, getSession, setSession } from '~~/share
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
 mockNuxtImport('navigateTo', () => navigateToMock)
 
-const user = { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' as const }
+const user = { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' as const, avatarUrl: null }
 const session = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
@@ -207,8 +207,8 @@ describe('auth UI', () => {
         title: 'Мой проект',
         description: 'Описание проекта',
         visibility: 'PRIVATE',
-        owner: { id: 1, nickname: 'user' },
-        members: [{ userId: 2, nickname: 'member', permission: 'READ' }],
+        owner: { id: 1, nickname: 'user', avatarUrl: null },
+        members: [{ userId: 2, nickname: 'member', avatarUrl: null, permission: 'READ' }],
         coverUrl: null,
         createdAt: '2026-01-01T00:00:00.000Z',
         updatedAt: '2026-01-01T00:00:00.000Z'
@@ -237,12 +237,17 @@ describe('auth UI', () => {
     expect(wrapper.text()).toContain('Описание проекта')
     expect(wrapper.text()).toContain('Приватный')
     expect(wrapper.text()).toContain('Создать проект')
+    const createButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Создать проект'))
+    expect(createButton?.classes()).toContain('cursor-pointer')
     expect(wrapper.text()).not.toContain('На главную')
     expect(wrapper.find('header').exists()).toBe(false)
     expect(wrapper.find('a[href="/app"]').exists()).toBe(true)
     expect(wrapper.find('a[href="/app/project/moy-proekt"]').exists()).toBe(true)
 
     const trigger = wrapper.get('button[aria-label="Меню пользователя"]')
+    expect(trigger.classes()).toContain('cursor-pointer')
     expect(trigger.get('[data-slot="avatar"]').attributes('data-size')).toBe('lg')
     await trigger.trigger('pointerdown', { button: 0, ctrlKey: false })
     await trigger.trigger('click')
@@ -252,8 +257,10 @@ describe('auth UI', () => {
     const items = Array.from(
       document.body.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]')
     )
-    const settings = items.find((item) => item.textContent?.includes('Настройки'))
-    expect(settings?.getAttribute('data-disabled')).not.toBeNull()
+    const profileItem = items.find((item) => item.textContent?.includes('Профиль'))
+    expect(profileItem).toBeDefined()
+    expect(profileItem?.getAttribute('data-disabled')).toBeNull()
+    expect(profileItem?.getAttribute('href')).toBe('/app/profile/info')
     const logoutItem = items.find((item) => item.textContent?.includes('Выйти'))
     expect(logoutItem).toBeDefined()
 

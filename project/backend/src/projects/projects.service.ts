@@ -51,6 +51,13 @@ interface PreparedCover {
   key: string;
 }
 
+interface ProjectUser {
+  id: number;
+  nickname: string;
+  avatarKey: string | null;
+  updatedAt: Date;
+}
+
 interface ProjectWithRelations {
   id: number;
   slug: string;
@@ -62,33 +69,36 @@ interface ProjectWithRelations {
   coverImageMime: string | null;
   createdAt: Date;
   updatedAt: Date;
-  owner: { id: number; nickname: string } | null;
+  owner: ProjectUser | null;
   members: Array<{
     userId: number;
     permission: ProjectPermission;
     createdAt: Date;
-    user: { id: number; nickname: string } | null;
+    user: ProjectUser | null;
   }>;
 }
 
-function projectOwner(project: ProjectWithRelations): {
-  id: number;
-  nickname: string;
-} {
+function userAvatarUrl(user: ProjectUser): string | null {
+  return user.avatarKey
+    ? `/users/${user.id}/avatar?v=${user.updatedAt.getTime()}`
+    : null;
+}
+
+function projectOwner(project: ProjectWithRelations): ProjectUser {
   if (!project.owner) {
     throw new Error(`Project ${project.id} is missing its owner`);
   }
   return project.owner;
 }
 
-function memberNickname(member: {
+function memberUser(member: {
   userId: number;
-  user: { nickname: string } | null;
-}): string {
+  user: ProjectUser | null;
+}): ProjectUser {
   if (!member.user) {
     throw new Error(`Project member ${member.userId} is missing its user`);
   }
-  return member.user.nickname;
+  return member.user;
 }
 
 function toSummary(project: ProjectWithRelations): ProjectSummary {
@@ -102,12 +112,17 @@ function toSummary(project: ProjectWithRelations): ProjectSummary {
     owner: {
       id: owner.id,
       nickname: owner.nickname,
+      avatarUrl: userAvatarUrl(owner),
     },
-    members: project.members.map((member) => ({
-      userId: member.userId,
-      nickname: memberNickname(member),
-      permission: member.permission,
-    })),
+    members: project.members.map((member) => {
+      const user = memberUser(member);
+      return {
+        userId: member.userId,
+        nickname: user.nickname,
+        avatarUrl: userAvatarUrl(user),
+        permission: member.permission,
+      };
+    }),
     coverUrl: project.coverImageKey
       ? `/projects/${project.slug}/cover?v=${project.updatedAt.getTime()}`
       : null,
@@ -305,12 +320,17 @@ export class ProjectsService {
       owner: {
         id: owner.id,
         nickname: owner.nickname,
+        avatarUrl: userAvatarUrl(owner),
       },
-      members: project.members.map((member) => ({
-        userId: member.userId,
-        nickname: memberNickname(member),
-        permission: member.permission,
-      })),
+      members: project.members.map((member) => {
+        const user = memberUser(member);
+        return {
+          userId: member.userId,
+          nickname: user.nickname,
+          avatarUrl: userAvatarUrl(user),
+          permission: member.permission,
+        };
+      }),
     };
   }
 
@@ -351,6 +371,7 @@ export class ProjectsService {
     return {
       userId: target.id,
       nickname: target.nickname,
+      avatarUrl: target.avatarUrl,
       permission,
     };
   }
@@ -386,9 +407,11 @@ export class ProjectsService {
       dto.permission,
     );
 
+    const memberProfile = memberUser(member);
     return {
       userId: member.userId,
-      nickname: memberNickname(member),
+      nickname: memberProfile.nickname,
+      avatarUrl: userAvatarUrl(memberProfile),
       permission: dto.permission,
     };
   }

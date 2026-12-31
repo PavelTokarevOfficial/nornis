@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { Languages, LogOut, Moon, Settings, Sparkles, Sun, SunMoon, Users } from '@lucide/vue'
 import type { ProjectDetail } from '~~/entities/project'
-import { getInitials } from '~~/shared/lib'
 import {
-  Avatar,
-  AvatarFallback,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -25,7 +22,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarTrigger
+  SidebarTrigger,
+  UserAvatar
 } from '~~/shared/ui'
 import { useProjectShell } from '../model/useProjectShell'
 
@@ -86,9 +84,11 @@ const { t, locale, localePath, user, isDark, loggingOut, changeLocale, selectThe
                   class="group-data-[collapsible=icon]:size-10!"
                   :aria-label="t('app.userMenu.open')"
                 >
-                  <Avatar size="lg">
-                    <AvatarFallback>{{ getInitials(user.nickname) }}</AvatarFallback>
-                  </Avatar>
+                  <UserAvatar
+                    :nickname="user.nickname"
+                    :avatar-url="user.avatarUrl"
+                    size="lg"
+                  />
                   <span class="truncate group-data-[collapsible=icon]:hidden">
                     {{ user.nickname }}
                   </span>

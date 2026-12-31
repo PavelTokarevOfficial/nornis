@@ -439,6 +439,20 @@
           },
           "User": {
             "fields": {
+              "avatarKey": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "avatarMime": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -514,6 +528,12 @@
             "relations": {},
             "storage": {
               "fields": {
+                "avatarKey": {
+                  "column": "avatarKey"
+                },
+                "avatarMime": {
+                  "column": "avatarMime"
+                },
                 "createdAt": {
                   "column": "createdAt"
                 },
@@ -921,6 +941,16 @@
                 }
               ],
               "columns": {
+                "avatarKey": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "avatarMime": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "createdAt": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -1038,7 +1068,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "312fdcdb7e6bfdda992af6b923532d4d2aa797c2af31862ead3caa7e17f015fd"
+    "storageHash": "a28d835c8181e3d2eb4c0860760905c74661dc0820ceb5e6f8a34d74fe51a839"
   },
   "execution": {
     "executionHash": "65b49530d3ad45d4353336a8ac53f3f4e18fb10001cad12b55f78769d5b44ab5",

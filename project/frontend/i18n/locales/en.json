@@ -67,11 +67,11 @@
     "backToLanding": "Back to landing",
     "userMenu": {
       "open": "User menu",
-      "settings": "Settings",
       "theme": "Theme",
       "themeLight": "Light",
       "themeDark": "Dark",
-      "language": "Language"
+      "language": "Language",
+      "profile": "Profile"
     },
     "toggleSidebar": "Toggle sidebar",
     "sidebar": {
@@ -85,7 +85,8 @@
     "loginTitle": "Sign in",
     "projectTitle": "Project",
     "projectSettingsTitle": "Project settings",
-    "projectMembersTitle": "Project members"
+    "projectMembersTitle": "Project members",
+    "profileTitle": "Profile"
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -227,6 +228,78 @@
         "nicknameRequired": "Enter a nickname.",
         "nicknameTooLong": "The nickname must be at most 64 characters."
       }
+    }
+  },
+  "profile": {
+    "title": "Profile",
+    "description": "Manage your account settings.",
+    "navigation": {
+      "label": "Profile",
+      "info": "User information"
+    },
+    "info": {
+      "title": "User information",
+      "description": "Avatar, nickname, email and role.",
+      "saved": "Profile updated.",
+      "save": "Save",
+      "saving": "Saving…",
+      "nickname": "Nickname",
+      "nicknamePlaceholder": "Your nickname",
+      "email": "Email",
+      "emailPlaceholder": "Enter email",
+      "emailHelp": "Changing your email requires your current password.",
+      "currentPassword": "Current password",
+      "currentPasswordPlaceholder": "Enter your current password",
+      "role": "Role",
+      "roleHelp": "The role is assigned by an administrator and cannot be edited here."
+    },
+    "password": {
+      "title": "Change password",
+      "description": "You can set a new password without entering the old one while signed in.",
+      "new": "New password",
+      "newPlaceholder": "Enter a new password",
+      "confirm": "Confirm password",
+      "confirmPlaceholder": "Repeat the new password",
+      "submit": "Change password",
+      "submitting": "Saving…",
+      "saved": "Password changed."
+    },
+    "avatar": {
+      "label": "Avatar",
+      "change": "Change avatar",
+      "help": "JPEG, PNG, WebP, GIF or another image up to 10 MB. After selecting you can crop it to a square.",
+      "cropTitle": "Crop avatar",
+      "cropDescription": "Choose a square area of the image.",
+      "cropConfirm": "Save avatar",
+      "cropSaving": "Uploading…",
+      "saved": "Avatar updated.",
+      "errors": {
+        "invalid_type": "Choose an image file.",
+        "too_large": "The file is larger than 10 MB.",
+        "crop": "Could not crop the image.",
+        "network": "Could not reach the server. Try again.",
+        "validation": "Check the selected image.",
+        "generic": "Could not update the avatar. Try again."
+      }
+    },
+    "validation": {
+      "nicknameRequired": "Enter a nickname.",
+      "nicknameTooLong": "The nickname must be at most 64 characters.",
+      "nicknameTaken": "This nickname is already in use.",
+      "emailInvalid": "Enter a valid email address.",
+      "emailTooLong": "The email must be at most 320 characters.",
+      "emailTaken": "This email is already in use.",
+      "currentPasswordRequired": "Enter your current password to change your email.",
+      "currentPasswordInvalid": "Current password is incorrect.",
+      "passwordRequired": "Enter a new password.",
+      "passwordTooLong": "The password must be at most 4096 characters.",
+      "passwordConfirmRequired": "Repeat the new password.",
+      "passwordMismatch": "Passwords do not match."
+    },
+    "errors": {
+      "network": "Could not reach the server. Try again.",
+      "validation": "Check the entered details and try again.",
+      "generic": "Could not complete the action. Try again."
     }
   }
 }

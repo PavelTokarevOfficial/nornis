@@ -8,14 +8,14 @@ The application needs authenticated access and a way to identify users before pr
 
 ## Scope
 
-The feature applies to backend `auth`, `users` and `prisma` modules, frontend `shared/session`, `shared/api`, `features/auth`, page slice `login` and the login route, the seed command and local Compose startup. Project workspaces and authenticated application navigation are described in [Project workspaces](../projects/project-workspaces).
+The feature applies to backend `auth`, `users` and `prisma` modules, frontend `shared/session`, `shared/api`, `features/auth`, page slice `login` and the login route, the seed command and local Compose startup. Project workspaces and authenticated application navigation are described in [Project workspaces](../projects/project-workspaces). Profile editing, avatars and password changes are described in [User profile](../profile/profile).
 
-Public registration, password recovery, profile editing, account deletion endpoints and role-specific behavior are out of scope.
+Public registration, password recovery, account deletion endpoints and role-specific behavior are out of scope.
 
 ## Requirements
 
 - Accounts MUST be created only by the seeder. Public registration and a `register` endpoint or UI MUST NOT exist.
-- Every user MUST have a unique required nickname. `PublicUser` in login and `/api/auth/me` responses MUST include it. Nicknames identify users in project member search.
+- Every user MUST have a unique required nickname. `PublicUser` in login, `/api/auth/me` and profile responses MUST include it. Nicknames identify users in project member search. `PublicUser` MUST also include `avatarUrl` (`string | null`).
 - Every user MUST have a role: `ADMIN` or `USER`. `ADMIN` and `USER` currently have identical access; role-specific rules are deferred.
 - The access token MUST be a JWT with a 15-minute lifetime. The login and refresh responses MUST include `expiresIn: 900`.
 - The refresh token MUST have a 30-day lifetime and rotate on every successful refresh. Each login starts a token family whose absolute lifetime is 30 days.
@@ -27,10 +27,10 @@ Public registration, password recovery, profile editing, account deletion endpoi
 - Re-running the seeder MUST NOT modify existing accounts, including soft-deleted accounts; it MUST NOT clear `deletedAt` or change nicknames.
 - Migration MUST backfill nicknames for existing users before enforcing non-null and uniqueness. The backfill uses the lowercased email local part and appends `-1`, `-2`, ... suffixes for duplicate local parts in ascending `id` order.
 - The `JWT_SECRET` environment variable MUST be at least 32 bytes and is validated at startup.
-- The frontend MUST provide localized Russian and English sign-in and sign-out, show loading and error states, protect `/app` routes, and keep the signed-in user's `nickname` in the session. Role MUST NOT change available actions yet.
+- The frontend MUST provide localized Russian and English sign-in and sign-out, show loading and error states, protect `/app` routes, and keep the signed-in user's `nickname`, `email`, `role` and `avatarUrl` in the session. Role MUST NOT change available actions yet.
 - The login page MUST NOT have a header and MUST provide a back-to-landing control. The login form is temporarily prefilled with the development admin credentials `admin@gmail.com` / `admin` during development. Authenticated `/app` and project routes and their navigation are defined in [Project workspaces](../projects/project-workspaces).
 - The frontend session MUST persist in `localStorage` under the `nornis-auth` key. Moving tokens to `httpOnly` cookies is deferred; the XSS risk is accepted for the current stage.
-- On client startup with a stored session, the frontend MUST call `GET /api/auth/me` and update the cached user (`id`, `email`, `nickname`, `role`) while keeping the tokens. Network failures MUST keep the cached session; rejected authentication follows the API client session-clearing rules.
+- On client startup with a stored session, the frontend MUST call `GET /api/auth/me` and update the cached user (`id`, `email`, `nickname`, `role`, `avatarUrl`) while keeping the tokens. Stored sessions without `avatarUrl` MUST stay accepted and normalize it to `null`. Network failures MUST keep the cached session; rejected authentication follows the API client session-clearing rules.
 - On `401` from a protected API call, the frontend MUST rotate the refresh token once, retry the original request once and share one refresh request between concurrent calls. If refresh is rejected, the frontend MUST clear the local session.
 
 ## User scenarios
@@ -85,7 +85,7 @@ sequenceDiagram
 2. Enter the email and password of a seeded account.
 3. Submit the form. The submit button is disabled and shows a loading label while the request is in progress.
 4. On success, store the session and navigate to the localized `/app` or `/en/app` page.
-5. The browser opens the `/app` projects page. The user menu shows the signed-in nickname and email and provides sign-out.
+5. The browser opens the `/app` projects page. The user menu shows the signed-in nickname, email and avatar and provides a link to the profile and sign-out.
 
 ### Protected application page
 
@@ -133,7 +133,7 @@ sequenceDiagram
 - Refresh validates that the token owner is still an active user. A soft-deleted user cannot refresh tokens.
 - The `UserPolicy.access` authorization policy allows both `ADMIN` and `USER` and denies unauthenticated users. Both roles currently have the same capabilities through this policy.
 - The seeder checks each seeded email before creating an account. Accounts, nicknames and passwords are fixed constants in code; no seed credential environment variables are read. Existing rows are skipped without updating fields, including nickname and `deletedAt`. Password hashing happens only for accounts that are created.
-- On the frontend, the session contains `accessToken`, `refreshToken` and `{ id, email, nickname, role }`. Stored session data is validated before use; malformed stored data is removed. On client startup, a stored session refreshes its cached user from `/api/auth/me` without replacing the token pair, so database changes to nickname, email or role are reflected after reload.
+- On the frontend, the session contains `accessToken`, `refreshToken` and `{ id, email, nickname, role, avatarUrl }`. Stored session data is validated before use; malformed stored data is removed. On client startup, a stored session refreshes its cached user from `/api/auth/me` without replacing the token pair, so database changes to nickname, email or role are reflected after reload.
 - The frontend API client adds `Authorization: Bearer <accessToken>` when a session exists, serializes JSON bodies, parses structured API errors, returns `undefined` for `204` responses and wraps network failures as `network_error`. It does not automatically retry login or refresh requests.
 
 Refresh token record lifecycle:
@@ -209,6 +209,8 @@ Protected endpoints MUST include a `WWW-Authenticate: Bearer` challenge when aut
 | `nickname` | string | Unique and required; stored as text and used for member search and display |
 | `passwordHash` | string | Password hash; never returned by the API |
 | `role` | enum | `ADMIN` or `USER`, default `USER` |
+| `avatarKey` | string or `null` | S3 object key for the user's avatar |
+| `avatarMime` | string or `null` | Stored avatar MIME type |
 | `deletedAt` | timestamp or `null` | Soft-deletion marker; `null` means active |
 | `createdAt`, `updatedAt` | timestamp | Creation and update times |
 
@@ -219,7 +221,8 @@ Protected endpoints MUST include a `WWW-Authenticate: Bearer` challenge when aut
   "id": 1,
   "email": "user@gmail.com",
   "nickname": "user",
-  "role": "USER"
+  "role": "USER",
+  "avatarUrl": "/users/1/avatar?v=1767225600000"
 }
 ```
 
@@ -258,7 +261,8 @@ Protected endpoints MUST include a `WWW-Authenticate: Bearer` challenge when aut
     "id": 1,
     "email": "user@gmail.com",
     "nickname": "user",
-    "role": "USER"
+    "role": "USER",
+    "avatarUrl": "/users/1/avatar?v=1767225600000"
   }
 }
 ```
@@ -272,6 +276,6 @@ Protected endpoints MUST include a `WWW-Authenticate: Bearer` challenge when aut
 - Invalid requests return `validation_failed` with field details; unexpected failures return a generic `internal_error` without secrets.
 - The nickname migration backfills existing user nicknames deterministically and enforces non-null uniqueness.
 - `npm run db:seed` creates missing seed accounts with fixed nicknames, skips existing and soft-deleted accounts, and preserves all existing fields on repeated runs. Compose runs the seeder after applying the contract.
-- The frontend login page has no header, shows a back-to-landing control and a form temporarily prefilled with the development admin credentials, validates input, shows loading and localized errors, stores the session with nickname and redirects to `/app`. Protected `/app` and project routes redirect unauthenticated visitors to login; user menus expose nickname, email and sign-out.
-- Frontend API calls attach bearer auth, rotate once on `401` with concurrent requests sharing one refresh, retry the original request once and clear the session when refresh is rejected. Sign-out clears the local session even when the server request fails. On client startup with a stored session, the frontend fetches `/api/auth/me` and updates the cached nickname, email and role while keeping tokens intact.
+- The frontend login page has no header, shows a back-to-landing control and a form temporarily prefilled with the development admin credentials, validates input, shows loading and localized errors, stores the session with nickname and avatar URL and redirects to `/app`. Protected `/app` and project routes redirect unauthenticated visitors to login; user menus expose nickname, email, avatar and sign-out.
+- Frontend API calls attach bearer auth, rotate once on `401` with concurrent requests sharing one refresh, retry the original request once and clear the session when refresh is rejected. Sign-out clears the local session even when the server request fails. On client startup with a stored session, the frontend fetches `/api/auth/me` and updates the cached nickname, email, role and avatar URL while keeping tokens intact; legacy stored sessions without `avatarUrl` remain valid.
 - Automated backend and frontend tests cover these requirements and pass.

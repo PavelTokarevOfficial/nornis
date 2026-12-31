@@ -35,8 +35,13 @@ A direct developer request to add a library or set up a project is approval for 
 2. Find the current official command in the official documentation.
 3. Run the CLI to scaffold the project or add the library, or run the package manager install command.
 4. Confirm that `package.json` and the lockfile were updated by the tool.
-5. Run available checks for the affected project (lint, type check, tests, build).
-6. Report the installed package and resolved version.
+5. Synchronize Docker development containers when they are used. Docker Compose stores each service's `node_modules` in a named volume (`frontend-node-modules` or `backend-node-modules`), so a host install does not update the running container even though `package.json` and the lockfile are bind-mounted.
+   - For the frontend, run `docker compose exec -T frontend npm install` and then `docker compose restart frontend`.
+   - For the backend, run `docker compose exec -T backend npm install` and then `docker compose restart backend`.
+   - If the container is not running, run the package manager inside it through a one-off container before starting the service, for example `docker compose run --rm --no-deps frontend npm install` for the frontend or `docker compose run --rm --no-deps backend npm install` for the backend, then run `docker compose up -d --build`.
+6. Verify that the restarted service starts without missing-module errors and responds at its local URL. Do not leave the project in a state where a host-only dependency install makes the Dockerized application fail to start.
+7. Run available checks for the affected project (lint, type check, tests, build).
+8. Report the installed package and resolved version.
 
 ## Constraints
 

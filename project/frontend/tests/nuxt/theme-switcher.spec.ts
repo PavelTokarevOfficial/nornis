@@ -15,6 +15,7 @@ describe('ThemeSwitcher', () => {
 
     expect(button.attributes('aria-label')).toBeTruthy()
     expect(button.attributes('title')).toBe(button.attributes('aria-label'))
+    expect(button.classes()).toContain('cursor-pointer')
   })
 
   it('toggles the theme, updates the document class and persists the choice', async () => {

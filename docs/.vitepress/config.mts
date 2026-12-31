@@ -67,6 +67,17 @@ const ruSidebar = [
             link: '/specifications/projects/project-workspaces'
           }
         ]
+      },
+      {
+        text: 'Профиль',
+        link: '/specifications/profile/',
+        collapsed: false,
+        items: [
+          {
+            text: 'Профиль пользователя',
+            link: '/specifications/profile/profile'
+          }
+        ]
       }
     ]
   },
@@ -143,6 +154,17 @@ const enSidebar = [
           {
             text: 'Project workspaces',
             link: '/en/specifications/projects/project-workspaces'
+          }
+        ]
+      },
+      {
+        text: 'Profile',
+        link: '/en/specifications/profile/',
+        collapsed: false,
+        items: [
+          {
+            text: 'User profile',
+            link: '/en/specifications/profile/profile'
           }
         ]
       }

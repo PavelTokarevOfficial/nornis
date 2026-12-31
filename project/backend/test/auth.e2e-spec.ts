@@ -20,6 +20,7 @@ interface LoginResponse extends TokenPairResponse {
     email: string;
     nickname: string;
     role: 'ADMIN' | 'USER';
+    avatarUrl: string | null;
   };
 }
 
@@ -91,6 +92,7 @@ describe('Authentication (e2e)', () => {
       email: user.email,
       nickname: user.nickname,
       role: user.role,
+      avatarUrl: null,
     };
   }
 

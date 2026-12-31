@@ -45,6 +45,8 @@ flowchart TB
 
 При старте backend Compose применяет контракт Prisma к базе командой `npm run db:update` и запускает идемпотентный seeder командой `npm run db:seed`, затем запускает NestJS в watch-режиме. Seeder создаёт отсутствующие учётные записи и пропускает существующие, включая мягко удалённые. Оба приложения имеют Docker health-проверки; статус показывает `docker compose ps`.
 
+Docker Compose хранит `node_modules` каждого сервиса в именованном volume (`frontend-node-modules` или `backend-node-modules`), поэтому установка зависимостей только на хосте не обновляет запущенное приложение. После изменения зависимостей выполните `docker compose exec -T frontend npm install && docker compose restart frontend` для frontend или `docker compose exec -T backend npm install && docker compose restart backend` для backend и убедитесь, что сервис запускается без ошибок отсутствующих модулей и отвечает по локальному адресу. Если контейнер сервиса не запущен, сначала установите зависимости в одноразовом контейнере, например `docker compose run --rm --no-deps frontend npm install`, затем запустите сервис командой `docker compose up -d --build`.
+
 Локальные проверки вне Docker:
 
 ```bash

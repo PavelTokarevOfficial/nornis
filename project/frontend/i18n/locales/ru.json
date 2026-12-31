@@ -67,11 +67,11 @@
     "backToLanding": "На главную",
     "userMenu": {
       "open": "Меню пользователя",
-      "settings": "Настройки",
       "theme": "Тема",
       "themeLight": "Светлая",
       "themeDark": "Тёмная",
-      "language": "Язык"
+      "language": "Язык",
+      "profile": "Профиль"
     },
     "toggleSidebar": "Переключить боковую панель",
     "sidebar": {
@@ -85,7 +85,8 @@
     "loginTitle": "Вход",
     "projectTitle": "Проект",
     "projectSettingsTitle": "Настройки проекта",
-    "projectMembersTitle": "Участники проекта"
+    "projectMembersTitle": "Участники проекта",
+    "profileTitle": "Профиль"
   },
   "theme": {
     "toggle": "Переключить тему"
@@ -227,6 +228,78 @@
         "nicknameRequired": "Введите никнейм.",
         "nicknameTooLong": "Никнейм не длиннее 64 символов."
       }
+    }
+  },
+  "profile": {
+    "title": "Профиль",
+    "description": "Настройки вашего аккаунта.",
+    "navigation": {
+      "label": "Профиль",
+      "info": "Информация о пользователе"
+    },
+    "info": {
+      "title": "Информация о пользователе",
+      "description": "Аватар, никнейм, email и роль.",
+      "saved": "Профиль обновлён.",
+      "save": "Сохранить",
+      "saving": "Сохранение…",
+      "nickname": "Никнейм",
+      "nicknamePlaceholder": "Ваш никнейм",
+      "email": "Email",
+      "emailPlaceholder": "Введите email",
+      "emailHelp": "При смене email потребуется ввести текущий пароль.",
+      "currentPassword": "Текущий пароль",
+      "currentPasswordPlaceholder": "Введите текущий пароль",
+      "role": "Роль",
+      "roleHelp": "Роль назначается администратором и не редактируется в профиле."
+    },
+    "password": {
+      "title": "Смена пароля",
+      "description": "Новый пароль можно задать без ввода старого, пока вы вошли в аккаунт.",
+      "new": "Новый пароль",
+      "newPlaceholder": "Введите новый пароль",
+      "confirm": "Подтвердите пароль",
+      "confirmPlaceholder": "Повторите новый пароль",
+      "submit": "Изменить пароль",
+      "submitting": "Сохранение…",
+      "saved": "Пароль изменён."
+    },
+    "avatar": {
+      "label": "Аватар",
+      "change": "Изменить аватар",
+      "help": "JPEG, PNG, WebP, GIF или другое изображение до 10 МБ. После выбора можно обрезать аватар до квадрата.",
+      "cropTitle": "Обрезка аватара",
+      "cropDescription": "Выберите квадратную область изображения.",
+      "cropConfirm": "Сохранить аватар",
+      "cropSaving": "Загрузка…",
+      "saved": "Аватар обновлён.",
+      "errors": {
+        "invalid_type": "Выберите файл изображения.",
+        "too_large": "Файл больше 10 МБ.",
+        "crop": "Не удалось обрезать изображение.",
+        "network": "Не удалось связаться с сервером. Попробуйте ещё раз.",
+        "validation": "Проверьте выбранное изображение.",
+        "generic": "Не удалось обновить аватар. Попробуйте ещё раз."
+      }
+    },
+    "validation": {
+      "nicknameRequired": "Введите никнейм.",
+      "nicknameTooLong": "Никнейм не длиннее 64 символов.",
+      "nicknameTaken": "Этот никнейм уже занят.",
+      "emailInvalid": "Введите корректный email.",
+      "emailTooLong": "Email не длиннее 320 символов.",
+      "emailTaken": "Этот email уже занят.",
+      "currentPasswordRequired": "Введите текущий пароль для смены email.",
+      "currentPasswordInvalid": "Неверный текущий пароль.",
+      "passwordRequired": "Введите новый пароль.",
+      "passwordTooLong": "Пароль не длиннее 4096 символов.",
+      "passwordConfirmRequired": "Повторите новый пароль.",
+      "passwordMismatch": "Пароли не совпадают."
+    },
+    "errors": {
+      "network": "Не удалось связаться с сервером. Попробуйте ещё раз.",
+      "validation": "Проверьте правильность введённых данных.",
+      "generic": "Не удалось выполнить действие. Попробуйте ещё раз."
     }
   }
 }

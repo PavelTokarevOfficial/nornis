@@ -15,7 +15,7 @@ const BASE_URL = 'http://api.test/api'
 const SESSION: AuthSession = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
-  user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
+  user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null }
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -41,6 +41,16 @@ describe('shared/session session', () => {
 
     expect(getSession()).toEqual(SESSION)
     expect(getAccessToken()).toBe('access-1')
+  })
+
+  it('upgrades legacy stored sessions without avatarUrl', () => {
+    const legacy = {
+      ...SESSION,
+      user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
+    }
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(legacy))
+
+    expect(getSession()).toEqual(SESSION)
   })
 
   it('rejects invalid session shapes', () => {

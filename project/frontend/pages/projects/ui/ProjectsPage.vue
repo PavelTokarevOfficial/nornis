@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ProjectCard } from '~~/entities/project'
+import { AppTopbar } from '~~/widgets/app-shell'
 import CreateProjectDialog from './CreateProjectDialog.vue'
 import { Alert, AlertDescription, Card, CardContent, Skeleton } from '~~/shared/ui'
-import AppTopbar from './AppTopbar.vue'
 import { useProjectsPage } from '../model/useProjectsPage'
 
 const { t, user, projects, loading, error, onCreated } = useProjectsPage()

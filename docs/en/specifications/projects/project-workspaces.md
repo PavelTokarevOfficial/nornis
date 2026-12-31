@@ -8,9 +8,9 @@ Nornis needs a workspace container before world content, characters and plots ex
 
 ## Scope
 
-The feature applies to backend `projects`, `users` search and `storage`; Prisma models `Project` and `ProjectMember`; frontend Nuxt route files under `/app`, page slices `projects`, `login`, `project-detail`, `project-settings`, `project-members`, entity `entities/project`, widget `project-shell`, features `auth`, `locale-switcher`, `theme-switcher` and localized Russian and English strings.
+The feature applies to backend `projects`, `users` search and `storage`; Prisma models `Project` and `ProjectMember`; frontend Nuxt route files under `/app`, page slices `projects`, `login`, `project-detail`, `project-settings`, `project-members`, entity `entities/project`, shared avatar and tooltip primitives, widgets `widgets/app-shell` and `widgets/project-shell`, features `auth`, `locale-switcher`, `theme-switcher` and localized Russian and English strings.
 
-World content, characters, stories and AI generation are out of scope. Invite links, `/app/profile` and self-service membership, server-side image processing, permission enforcement and removing a cover without replacing it are also out of scope.
+World content, characters, stories and AI generation are out of scope. Invite links, self-service membership, server-side image processing, permission enforcement and removing a cover without replacing it are also out of scope. The profile area is described in [User profile](../profile/profile).
 
 ## Requirements
 
@@ -20,12 +20,12 @@ World content, characters, stories and AI generation are out of scope. Invite li
   - `PUBLIC` projects MUST be readable by every authenticated user.
   - `PRIVATE` projects MUST be readable only by the owner and members.
 - `/app` MUST require authentication and MUST list accessible projects as cards ordered by `updatedAt` descending.
-- Cards MUST show a 16:9 cover with `object-cover` or a placeholder, title, description when present, visibility indicator, owner and member avatars with initials.
-- `/app` MUST NOT have a header. Its top row MUST show a logo linking to `/app`, theme and language switches, and an avatar dropdown with nickname, email, an inactive "Settings" item and an active "Sign out" item.
+- Cards MUST show a 16:9 cover with `object-cover` or a placeholder, title, description when present, visibility indicator, and owner and member avatars. Avatars MUST display the user's stored image when available, fall back to initials, and show the user's nickname in a tooltip on hover or keyboard focus; additional hidden members MUST be summarized as `+N` with their nicknames in a tooltip.
+- `/app` MUST NOT have a header. Its top row MUST show a logo linking to `/app`, theme and language switches, and an avatar dropdown with the user's avatar, nickname, email, an active "Profile" item linking to `/app/profile/info` and an active "Sign out" item.
 - `/app` MUST show loading, empty and error states and MUST NOT show placeholder project cards or placeholder notices.
-- Users MUST select an existing project card or create a new project from `/app`. Other `/app` sections are out of scope.
+- Users MUST select an existing project card or create a new project from `/app`. The profile section is described in [User profile](../profile/profile); other `/app` sections are out of scope.
 - Project routes MUST be `/app/project/:slug`, `/app/project/:slug/settings` and `/app/project/:slug/members`, with localized variants under `/en/app`.
-- Project pages MUST NOT have a header. They MUST use a compact shadcn-vue sidebar with the logo at the top linking to `/app`, a collapse control and a bottom user menu with theme and language submenus, owner-only settings and members links, and sign-out. In collapsed icon-only mode, the sidebar MUST hide text labels and show only icons and avatars.
+- Project pages MUST NOT have a header. They MUST use a compact shadcn-vue sidebar with the logo at the top linking to `/app`, a collapse control and a bottom user menu with the user's avatar, theme and language submenus, owner-only settings and members links, and sign-out. The project sidebar and user menu MUST NOT contain a profile link. In collapsed icon-only mode, the sidebar MUST hide text labels and show only icons and avatars.
 - The project detail page MUST render an intentionally empty main workspace.
 - A non-owner MUST be able to open a public project detail page. Settings and members navigation MUST be hidden, and direct navigation to owner pages MUST redirect to the project detail page.
 - Settings and members pages MUST be owner-only on both frontend and backend.
@@ -46,10 +46,11 @@ World content, characters, stories and AI generation are out of scope. Invite li
 
 1. Sign in and open `/app`.
 2. The page loads accessible projects and renders project cards or the empty state.
-3. Select "Create project".
-4. Fill in title, optional description, visibility (default `PUBLIC`) and optional cover.
-5. Submit the form. The dialog validates fields, sends `multipart/form-data` with optional `cover` and navigates to the created project.
-6. On validation or API failure, the dialog shows localized errors and preserves the form.
+3. Hover or focus a member avatar on a card to see the user's nickname; hover or focus `+N` to see hidden nicknames.
+4. Select "Create project".
+5. Fill in title, optional description, visibility (default `PUBLIC`) and optional cover.
+6. Submit the form. The dialog validates fields, sends `multipart/form-data` with optional `cover` and navigates to the created project.
+7. On validation or API failure, the dialog shows localized errors and preserves the form.
 
 ### Project settings
 
@@ -220,13 +221,19 @@ sequenceDiagram
     API-->>Page: 200 ProjectMemberSummary or 204
 ```
 
+### Avatars and tooltips
+
+- Project owner and member objects in list, detail and member responses include `avatarUrl`: `/users/<id>/avatar?v=<updatedAt timestamp>` when the user has an avatar and `null` otherwise.
+- `/app` project cards show the owner and members in order without duplicates, up to four visible avatars. Missing or failed avatars fall back to initials.
+- Hovering or focusing a visible avatar shows its nickname through the shared `Tooltip` UI component. When members are hidden, the `+N` count shows the hidden nicknames in a tooltip.
+
 ### Frontend state and errors
 
 - Protected `/app` routes use `useRequireAuth` and redirect unauthenticated visitors to the localized login page.
 - Nuxt route files only import and render page slice components. Page loading, access checks and redirects, SEO metadata, errors and handlers live in page `model` composables; shared project-page loading, owner checks and shell states live in `widgets/project-shell`. Forms and dialogs bind page or feature `model` composables.
 - Project responses include computed `isOwner` and `myPermission` for the current user (`null` for the owner and for public non-members).
 - Forms validate with Zod schemas and display per-field validation messages through shadcn-vue `Form` components and `vee-validate` `useForm`. Cover format and size are validated client-side before submission; server `slug_taken` is attached to the `slug` field, and other API errors show a localized alert or field message. Oversized cover responses (`payload_too_large` and `cover_too_large`) show the localized cover size error.
-- The frontend API client sends bearer authentication, supports JSON and `FormData` bodies, retries `401` once through shared refresh rotation and supports authenticated blob responses for covers.
+- The frontend API client sends bearer authentication, supports JSON and `FormData` bodies, retries `401` once through shared refresh rotation and supports authenticated blob responses for covers and user avatars.
 - All new interface text, validation messages and error messages exist in both `ru.json` and `en.json`.
 
 ## API contracts
@@ -311,8 +318,8 @@ The base path is `/api`. All endpoints require bearer authentication and use the
   "title": "Мой проект",
   "description": "Описание проекта",
   "visibility": "PUBLIC",
-  "owner": { "id": 1, "nickname": "admin" },
-  "members": [{ "userId": 2, "nickname": "user", "permission": "READ" }],
+  "owner": { "id": 1, "nickname": "admin", "avatarUrl": "/users/1/avatar?v=1767225600000" },
+  "members": [{ "userId": 2, "nickname": "user", "avatarUrl": null, "permission": "READ" }],
   "coverUrl": "/projects/moy-proekt/cover?v=1767225600000",
   "createdAt": "2026-01-01T00:00:00.000Z",
   "updatedAt": "2026-01-01T00:00:00.000Z"
@@ -325,12 +332,12 @@ The base path is `/api`. All endpoints require bearer authentication and use the
 
 ```json
 {
-  "owner": { "id": 1, "nickname": "admin" },
-  "members": [{ "userId": 2, "nickname": "user", "permission": "READ" }]
+  "owner": { "id": 1, "nickname": "admin", "avatarUrl": "/users/1/avatar?v=1767225600000" },
+  "members": [{ "userId": 2, "nickname": "user", "avatarUrl": null, "permission": "READ" }]
 }
 ```
 
-`ProjectMemberSummary` contains `userId`, `nickname` and `permission`. For `PATCH` and `DELETE` member endpoints, `:userId` is parsed as an integer path parameter.
+`ProjectMemberSummary` contains `userId`, `nickname`, `avatarUrl` and `permission`; `ProjectMemberUser` contains `id`, `nickname` and `avatarUrl`. `avatarUrl` is `null` when the user has no avatar and requires bearer authentication when requested. For `PATCH` and `DELETE` member endpoints, `:userId` is parsed as an integer path parameter.
 
 `UserSearchResult` contains `id` and `nickname` and never includes email or other account fields.
 
@@ -344,11 +351,11 @@ The base path is `/api`. All endpoints require bearer authentication and use the
 
 ## Acceptance criteria
 
-- `GET /api/projects` returns only accessible projects ordered by update time. Creation generates transliterated unique slugs with `-1`, `-2`, `-3` collision suffixes and supports optional covers.
+- `GET /api/projects` returns only accessible projects ordered by update time, including `avatarUrl` for the owner and members. Creation generates transliterated unique slugs with `-1`, `-2`, `-3` collision suffixes and supports optional covers.
 - Title updates preserve the slug. Manual slug updates validate format and uniqueness, return `validation_failed` or `slug_taken` on failure and make the old slug return `project_not_found`.
 - Public projects are readable by any authenticated user; private projects are visible only to the owner and members. Non-owners cannot update settings or manage members.
 - Cover upload accepts JPEG, PNG and WebP up to 10 MB, rejects other types and oversized files, stores original bytes in S3, serves them only to users with project access, replaces old objects and returns `cover_not_found` when missing.
 - Owners can search active users by nickname, add members with `READ` or `EDIT`, update permissions and remove members. Adding the owner, adding duplicates, modifying the owner and removing the owner return the specified errors.
-- `/app` shows project cards with covers, metadata and member avatars, loading, empty and error states, and a top row with logo, theme and language switches and avatar dropdown. Creating a project opens its detail route.
-- Project detail uses the no-header sidebar shell with an empty main workspace. The sidebar collapses to icon-only mode with text hidden and expands back. Owner sees settings and members links; non-owners do not. Settings and members pages redirect non-owners and show localized validation and server errors.
+- `/app` shows project cards with covers, metadata and owner/member avatars using stored user images with initials fallback and nickname tooltips, loading, empty and error states, and a top row with logo, theme and language switches and an avatar dropdown with an active profile link and no inactive settings item. Creating a project opens its detail route.
+- Project detail uses the no-header sidebar shell with an empty main workspace. The sidebar collapses to icon-only mode with text hidden and expands back. The user menu shows the user's avatar and has no profile link. Owner sees settings and members links; non-owners do not. Settings and members pages redirect non-owners and show localized validation and server errors.
 - All new UI strings and errors exist in Russian and English. Automated backend and frontend tests cover these requirements and pass.

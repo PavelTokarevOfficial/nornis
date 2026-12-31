@@ -105,7 +105,7 @@ describe('project API', () => {
     setSession({
       accessToken: 'access-1',
       refreshToken: 'refresh-1',
-      user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
+      user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null }
     })
   })
 
@@ -144,7 +144,7 @@ describe('project API', () => {
       title: 'Мой проект',
       description: '',
       visibility: 'PUBLIC',
-      owner: { id: 1, nickname: 'user' },
+      owner: { id: 1, nickname: 'user', avatarUrl: null },
       members: [],
       coverUrl: null,
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -215,7 +215,7 @@ describe('project cover rendering', () => {
     setSession({
       accessToken: 'access-1',
       refreshToken: 'refresh-1',
-      user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
+      user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null }
     })
     const fetchMock = vi.fn(async () => new Response(null, { status: 404 }))
     vi.stubGlobal('fetch', fetchMock)
@@ -239,7 +239,7 @@ describe('project cover rendering', () => {
     setSession({
       accessToken: 'access-1',
       refreshToken: 'refresh-1',
-      user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
+      user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null }
     })
     const createObjectURL = vi.fn(() => 'blob:cover-1')
     const revokeObjectURL = vi.fn()
