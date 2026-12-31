@@ -12,7 +12,7 @@
 
 ```text
 /
-├── docs/               # документация VitePress (ru / en)
+├── docs/               # документация VitePress + Mermaid (ru / en)
 ├── .agents/            # правила, чек-листы и Skills для AI-агентов
 ├── project/
 │   ├── frontend/       # приложение Nuxt 4
