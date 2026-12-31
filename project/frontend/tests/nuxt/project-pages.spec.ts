@@ -96,8 +96,14 @@ describe('project pages', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
-        expect(String(input)).toBe('http://localhost:3001/api/projects/moy-proekt')
-        return jsonResponse(ownerProject)
+        const url = String(input)
+        if (url === 'http://localhost:3001/api/projects/moy-proekt') {
+          return jsonResponse(ownerProject)
+        }
+        if (url === 'http://localhost:3001/api/projects/moy-proekt/documents') {
+          return jsonResponse([])
+        }
+        throw new Error(`Unexpected request: ${url}`)
       })
     )
 
@@ -151,7 +157,16 @@ describe('project pages', () => {
     signIn()
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => jsonResponse({ ...ownerProject, isOwner: false, myPermission: 'READ' }))
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/projects/moy-proekt/documents')) {
+          return jsonResponse([])
+        }
+        if (url.endsWith('/projects/moy-proekt')) {
+          return jsonResponse({ ...ownerProject, isOwner: false, myPermission: 'READ' })
+        }
+        throw new Error(`Unexpected request: ${url}`)
+      })
     )
 
     const wrapper = await mountSuspended(ProjectDetailPage, {
@@ -227,6 +242,9 @@ describe('project pages', () => {
         const url = String(input)
         if (url.endsWith('/projects/moy-proekt')) {
           return jsonResponse(ownerProject)
+        }
+        if (url.endsWith('/projects/moy-proekt/documents')) {
+          return jsonResponse([])
         }
         if (url.endsWith('/projects/moy-proekt/members')) {
           return jsonResponse({

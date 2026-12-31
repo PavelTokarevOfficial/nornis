@@ -7,6 +7,7 @@ import { HealthModule } from './health/health.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CharactersModule } from './characters/characters.module.js';
+import { DocumentsModule } from './documents/documents.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -36,6 +37,7 @@ import { UsersModule } from './users/users.module.js';
     UsersModule,
     AuthModule,
     ProjectsModule,
+    DocumentsModule,
     CharactersModule,
     StoriesModule,
     AiModule,

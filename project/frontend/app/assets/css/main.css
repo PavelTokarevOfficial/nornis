@@ -134,3 +134,12 @@
     @apply bg-background text-foreground;
   }
 }
+
+.document-editor .milkdown {
+  background: transparent;
+}
+
+.document-editor .milkdown .ProseMirror {
+  min-height: 60vh;
+  padding: 0;
+}

@@ -10,7 +10,7 @@ Nornis needs a workspace container before world content, characters and plots ex
 
 The feature applies to backend `projects`, `users` search and `storage`; Prisma models `Project` and `ProjectMember`; frontend Nuxt route files under `/app`, page slices `projects`, `login`, `project-detail`, `project-settings`, `project-members`, entity `entities/project`, shared avatar and tooltip primitives, widgets `widgets/app-shell` and `widgets/project-shell`, features `auth`, `locale-switcher`, `theme-switcher` and localized Russian and English strings.
 
-World content, characters, stories and AI generation are out of scope. Invite links, self-service membership, server-side image processing, permission enforcement and removing a cover without replacing it are also out of scope. The profile area is described in [User profile](../profile/profile).
+Project documents are described in [Project documents](../documents/documents). Invite links, self-service membership, server-side image processing and removing a cover without replacing it are also out of scope. The profile area is described in [User profile](../profile/profile).
 
 ## Requirements
 
@@ -24,13 +24,15 @@ World content, characters, stories and AI generation are out of scope. Invite li
 - `/app` MUST NOT have a header. Its top row MUST show a logo linking to `/app`, theme and language switches, and an avatar dropdown with the user's avatar, nickname, email, an active "Profile" item linking to `/app/profile/info` and an active "Sign out" item.
 - `/app` MUST show loading, empty and error states and MUST NOT show placeholder project cards or placeholder notices.
 - Users MUST select an existing project card or create a new project from `/app`. The profile section is described in [User profile](../profile/profile); other `/app` sections are out of scope.
-- Project routes MUST be `/app/project/:slug`, `/app/project/:slug/settings` and `/app/project/:slug/members`, with localized variants under `/en/app`.
+- Project routes MUST be `/app/project/:slug`, `/app/project/:slug/settings`, `/app/project/:slug/members` and `/app/project/:slug/docs/:documentId`, with localized variants under `/en/app`.
 - Project pages MUST NOT have a header. They MUST use a compact shadcn-vue sidebar with the logo at the top linking to `/app`, a collapse control and a bottom user menu with the user's avatar, theme and language submenus, owner-only settings and members links, and sign-out. The project sidebar and user menu MUST NOT contain a profile link. In collapsed icon-only mode, the sidebar MUST hide text labels and show only icons and avatars.
 - The project detail page MUST render an intentionally empty main workspace.
+- The project sidebar MUST display the project document tree described in [Project documents](../documents/documents).
 - A non-owner MUST be able to open a public project detail page. Settings and members navigation MUST be hidden, and direct navigation to owner pages MUST redirect to the project detail page.
 - Settings and members pages MUST be owner-only on both frontend and backend.
 - A private project the user cannot access MUST return `project_not_found`; the frontend MUST show a localized not-found state with a link back to projects.
 - Creation MUST validate the required trimmed title of at most 120 characters, optional trimmed description of at most 2000 characters, visibility and optional cover.
+- Creating a project MUST atomically provision its three built-in root document sections as described in [Project documents](../documents/documents).
 - Project settings MUST allow editing title, description, visibility and slug, and replacing the cover.
 - Project and member forms MUST use `zod` schemas with `vee-validate` and `@vee-validate/zod`, integrated with shadcn-vue `Form` components. All labels, validation and server errors MUST be localized in Russian and English.
 - The slug MUST be generated from the title on creation and MUST remain unchanged when the title is edited later.
@@ -38,7 +40,7 @@ World content, characters, stories and AI generation are out of scope. Invite li
 - Cover uploads MUST accept JPEG, PNG and WebP files up to 10 MB. The feature MUST NOT perform server-side resizing, cropping, format conversion, aspect-ratio validation or image dimension validation. The original file MUST be stored in S3 and displayed in a 16:9 frame with `object-cover`.
 - Only the owner MUST be able to change settings and manage members. The owner MUST NOT be removable or demotable.
 - Members MUST be added by nickname with partial-match suggestions. The members table MUST show nickname, stored `READ` or `EDIT` permission and removal action.
-- Member permissions MUST be stored as `READ` or `EDIT`; permission enforcement is deferred.
+- Member permissions MUST be stored as `READ` or `EDIT`. Document editing MUST enforce them as described in [Project documents](../documents/documents); project settings and membership management remain owner-only.
 
 ## User scenarios
 
@@ -49,7 +51,7 @@ World content, characters, stories and AI generation are out of scope. Invite li
 3. Hover or focus a member avatar on a card to see the user's nickname; hover or focus `+N` to see hidden nicknames.
 4. Select "Create project".
 5. Fill in title, optional description, visibility (default `PUBLIC`) and optional cover.
-6. Submit the form. The dialog validates fields, sends `multipart/form-data` with optional `cover` and navigates to the created project.
+6. Submit the form. The dialog validates fields, sends `multipart/form-data` with optional `cover`; the created project includes its three built-in root document sections and the browser navigates to it.
 7. On validation or API failure, the dialog shows localized errors and preserves the form.
 
 ### Project settings
@@ -119,11 +121,12 @@ flowchart TD
 ### Access control
 
 - Project access checks run on the backend for list, detail, cover and membership endpoints.
+- Project creation inserts the project and its three built-in root document sections (`PROJECT_DESCRIPTION`, `ENVIRONMENT`, `PLOT`) in one database transaction; see [Project documents](../documents/documents).
 - The accessible list contains all `PUBLIC` projects plus `PRIVATE` projects where the user is the owner or a member. Projects are ordered by `updatedAt` descending.
 - For `PRIVATE` projects without access, all endpoints return `project_not_found` to avoid revealing existence.
 - For accessible projects, non-owners can read detail and cover but receive `owner_only` for settings and member management.
 - `UserPolicy.access` requires any authenticated `ADMIN` or `USER`; role-specific project rules do not exist yet.
-- `READ` and `EDIT` permissions are persisted on `ProjectMember` but do not restrict actions yet. Only ownership controls settings and membership management.
+- `READ` and `EDIT` permissions are persisted on `ProjectMember`. They restrict document mutations as described in [Project documents](../documents/documents): the owner and `EDIT` members can edit documents, while `READ` members view them read-only. Settings and membership management remain owner-only.
 
 Project access decision:
 
@@ -357,5 +360,5 @@ The base path is `/api`. All endpoints require bearer authentication and use the
 - Cover upload accepts JPEG, PNG and WebP up to 10 MB, rejects other types and oversized files, stores original bytes in S3, serves them only to users with project access, replaces old objects and returns `cover_not_found` when missing.
 - Owners can search active users by nickname, add members with `READ` or `EDIT`, update permissions and remove members. Adding the owner, adding duplicates, modifying the owner and removing the owner return the specified errors.
 - `/app` shows project cards with covers, metadata and owner/member avatars using stored user images with initials fallback and nickname tooltips, loading, empty and error states, and a top row with logo, theme and language switches and an avatar dropdown with an active profile link and no inactive settings item. Creating a project opens its detail route.
-- Project detail uses the no-header sidebar shell with an empty main workspace. The sidebar collapses to icon-only mode with text hidden and expands back. The user menu shows the user's avatar and has no profile link. Owner sees settings and members links; non-owners do not. Settings and members pages redirect non-owners and show localized validation and server errors.
+- Project detail uses the no-header sidebar shell with an empty main workspace and the project document tree. The sidebar collapses to icon-only mode with text hidden and expands back. The user menu shows the user's avatar and has no profile link. Owner sees settings and members links; non-owners do not. Settings and members pages redirect non-owners and show localized validation and server errors.
 - All new UI strings and errors exist in Russian and English. Automated backend and frontend tests cover these requirements and pass.

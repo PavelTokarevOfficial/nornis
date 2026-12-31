@@ -1,0 +1,179 @@
+[
+  {
+    "id": "column.public.Document.systemKey",
+    "label": "Add column \"systemKey\" to \"Document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "systemKey",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"systemKey\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "systemKey"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"systemKey\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"systemKey\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" ADD COLUMN \"systemKey\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"systemKey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "systemKey"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"systemKey\" on \"Document\""
+        }
+      },
+      {
+        "description": "verify column \"systemKey\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "systemKey",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.add-system-sections-to-existing-projects",
+    "label": "Data transform: add-system-sections-to-existing-projects",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Run add-system-sections-to-existing-projects",
+        "sql": "\n    WITH sections(\"systemKey\", \"title\", \"position\") AS (\n      VALUES\n        ('PROJECT_DESCRIPTION', 'Описание проекта', 0),\n        ('ENVIRONMENT', 'Окружение', 1),\n        ('PLOT', 'Сюжет', 2)\n    ), selected AS (\n      SELECT\n        p.\"id\" AS \"projectId\",\n        s.\"systemKey\" AS \"systemKey\",\n        s.\"position\" AS \"position\",\n        (\n          SELECT d.\"id\"\n          FROM \"Document\" d\n          WHERE d.\"projectId\" = p.\"id\"\n            AND d.\"parentId\" IS NULL\n            AND d.\"systemKey\" IS NULL\n            AND d.\"title\" = s.\"title\"\n          ORDER BY d.\"id\" ASC\n          LIMIT 1\n        ) AS \"documentId\"\n      FROM \"Project\" p\n      CROSS JOIN sections s\n    )\n    UPDATE \"Document\" d\n    SET\n      \"systemKey\" = selected.\"systemKey\",\n      \"type\" = 'SECTION',\n      \"position\" = selected.\"position\"\n    FROM selected\n    WHERE d.\"id\" = selected.\"documentId\"\n  ",
+        "params": []
+      },
+      {
+        "description": "Run add-system-sections-to-existing-projects",
+        "sql": "\n    INSERT INTO \"Document\" (\n      \"projectId\",\n      \"parentId\",\n      \"position\",\n      \"type\",\n      \"systemKey\",\n      \"icon\",\n      \"title\",\n      \"content\",\n      \"createdAt\",\n      \"updatedAt\"\n    )\n    SELECT\n      p.\"id\",\n      NULL,\n      s.\"position\",\n      'SECTION',\n      s.\"systemKey\",\n      NULL,\n      s.\"title\",\n      '',\n      now(),\n      now()\n    FROM \"Project\" p\n    CROSS JOIN (\n      VALUES\n        ('PROJECT_DESCRIPTION', 'Описание проекта', 0),\n        ('ENVIRONMENT', 'Окружение', 1),\n        ('PLOT', 'Сюжет', 2)\n    ) AS s(\"systemKey\", \"title\", \"position\")\n    WHERE NOT EXISTS (\n      SELECT 1\n      FROM \"Document\" d\n      WHERE d.\"projectId\" = p.\"id\"\n        AND d.\"systemKey\" = s.\"systemKey\"\n    )\n  ",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "checkConstraint.Document.Document_systemKey_check_1914d236",
+    "label": "Add check constraint \"Document_systemKey_check_1914d236\" on \"Document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Document_systemKey_check_1914d236",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Document_systemKey_check_1914d236\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_systemKey_check_1914d236",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Document_systemKey_check_1914d236\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Document_systemKey_check_1914d236\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" ADD CONSTRAINT \"Document_systemKey_check_1914d236\" CHECK (\"systemKey\" IN ('PROJECT_DESCRIPTION', 'ENVIRONMENT', 'PLOT'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Document_systemKey_check_1914d236\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Document_systemKey_check_1914d236",
+          "public",
+          "\"public\".\"Document\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Document.Document_projectId_systemKey_key",
+    "label": "Add unique constraint on \"Document\" (projectId, systemKey)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Document_projectId_systemKey_key",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Document_projectId_systemKey_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_projectId_systemKey_key",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Document_projectId_systemKey_key\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Document_projectId_systemKey_key\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" ADD CONSTRAINT \"Document_projectId_systemKey_key\" UNIQUE (\"projectId\", \"systemKey\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Document_projectId_systemKey_key\" exists on (projectId, systemKey)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Document_projectId_systemKey_key",
+          "public",
+          "\"public\".\"Document\"",
+          "u",
+          "[\"projectId\",\"systemKey\"]"
+        ]
+      }
+    ]
+  }
+]
