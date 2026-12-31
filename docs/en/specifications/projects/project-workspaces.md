@@ -97,6 +97,24 @@ World content, characters, stories and AI generation are out of scope. Invite li
 - Changing a slug makes the old address unavailable and returns `project_not_found` for the old slug.
 - Existing projects are never renamed automatically when a collision suffix is added.
 
+Project creation slug generation:
+
+```mermaid
+flowchart TD
+    Title["Project title"] --> Transliterate["Transliterate Cyrillic and lowercase"]
+    Transliterate --> Normalize["NFKD normalize and strip combining marks"]
+    Normalize --> Replace["Replace non a-z0-9 with hyphen"]
+    Replace --> Clean["Collapse hyphens, trim and limit to 64 characters"]
+    Clean --> Empty{"Empty result?"}
+    Empty -- Yes --> Fallback["Use project"]
+    Empty -- No --> Candidate["Candidate slug"]
+    Fallback --> Candidate
+    Candidate --> Exists{"Slug already exists?"}
+    Exists -- No --> Save["Use slug"]
+    Exists -- Yes --> Suffix["Append -1, -2, ... within 64 characters"]
+    Suffix --> Save
+```
+
 ### Access control
 
 - Project access checks run on the backend for list, detail, cover and membership endpoints.
@@ -105,6 +123,23 @@ World content, characters, stories and AI generation are out of scope. Invite li
 - For accessible projects, non-owners can read detail and cover but receive `owner_only` for settings and member management.
 - `UserPolicy.access` requires any authenticated `ADMIN` or `USER`; role-specific project rules do not exist yet.
 - `READ` and `EDIT` permissions are persisted on `ProjectMember` but do not restrict actions yet. Only ownership controls settings and membership management.
+
+Project access decision:
+
+```mermaid
+flowchart TD
+    Request(["Project API request"]) --> Auth{"Bearer token valid?"}
+    Auth -- No --> Unauthorized["401 authentication error"]
+    Auth -- Yes --> Exists{"Project exists?"}
+    Exists -- No --> NotFound["404 project_not_found"]
+    Exists -- Yes --> Access{"PUBLIC or owner/member?"}
+    Access -- No --> NotFound
+    Access -- Yes --> OwnerOnly{"Owner-only operation?"}
+    OwnerOnly -- No --> Allowed["Allow read or allowed action"]
+    OwnerOnly -- Yes --> Owner{"Requester is owner?"}
+    Owner -- Yes --> Allowed
+    Owner -- No --> Forbidden["403 owner_only"]
+```
 
 ### Covers and storage
 
@@ -118,6 +153,36 @@ World content, characters, stories and AI generation are out of scope. Invite li
 - The multipart file limit enforces the 10 MB limit before service validation; oversized uploads return HTTP `413` with `payload_too_large`. The service keeps a defensive `cover_too_large` check, and the frontend maps both codes to the localized cover size error.
 - No server-side resizing, cropping, conversion, dimension check or aspect-ratio check is performed. The client previews and displays covers in a 16:9 frame with `object-cover`; a missing or failed cover shows a placeholder icon.
 
+Cover replacement flow:
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Page as Settings page
+    participant API as Backend projects
+    participant S3 as S3 storage
+    participant DB as PostgreSQL
+
+    Owner->>Page: Submit settings with a new cover
+    Page->>API: PATCH /api/projects/:slug multipart
+    API->>API: Validate fields and cover type/size
+    API->>S3: Upload new object projects/{uuid}/cover.{ext}
+    S3-->>API: Upload complete
+    API->>DB: Update cover key and MIME type
+    alt Database update succeeds
+        DB-->>API: Updated project
+        API->>S3: Delete previous cover object
+        Note over API,S3: Delete failures are logged and do not fail the request
+        API-->>Page: 200 ProjectDetail
+        Page-->>Owner: Keep settings page open
+    else Database update fails
+        DB-->>API: Error
+        API->>S3: Delete uploaded object
+        API-->>Page: Error response
+        Page-->>Owner: Show localized error
+    end
+```
+
 ### Members
 
 - Member add normalizes nickname by trimming and lowercasing; the backend searches active users (`deletedAt` is `null`) by exact nickname.
@@ -128,6 +193,32 @@ World content, characters, stories and AI generation are out of scope. Invite li
 - Duplicate membership is rejected by the `(projectId, userId)` uniqueness constraint and mapped to `member_exists`.
 - Removing a member immediately removes private project access.
 - Permission changes and removals update the UI optimistically. Failed permission changes revert to the previous value and show a localized error.
+
+Member search and management flow:
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Page as Members page
+    participant API as Backend projects
+    participant DB as PostgreSQL
+
+    Owner->>Page: Type part of a nickname
+    Page->>API: GET /api/users/search?q=...
+    API->>DB: Search active users by nickname
+    DB-->>API: Matching users
+    API-->>Page: Up to 10 users with id and nickname
+    Owner->>Page: Submit nickname and permission
+    Page->>API: POST /api/projects/:slug/members
+    API->>DB: Insert ProjectMember
+    DB-->>API: Created member
+    API-->>Page: 201 ProjectMemberSummary
+    Owner->>Page: Change permission or remove member
+    Page->>API: PATCH or DELETE /api/projects/:slug/members/:userId
+    API->>DB: Update or delete ProjectMember
+    DB-->>API: Updated row or empty result
+    API-->>Page: 200 ProjectMemberSummary or 204
+```
 
 ### Frontend state and errors
 

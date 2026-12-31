@@ -43,6 +43,40 @@ The document applies to the code under `project/frontend/` and `project/backend/
 | AI | ProxyAPI OpenAI-compatible API, configurable model |
 | Infrastructure | Docker, Docker Compose |
 
+## System architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Client (Nuxt 4)"]
+        UI["Pages, widgets, features"]
+        APIClient["shared/api<br/>bearer auth + retry"]
+        Session["shared/session"]
+        UI --> APIClient
+        APIClient --> Session
+    end
+
+    subgraph Server["Backend (NestJS 12)"]
+        Controllers["REST controllers<br/>/api"]
+        Domain["Domain modules<br/>auth, users, projects, storage"]
+        Prisma["Prisma 8"]
+        AIShell["ai module (future)"]
+        Controllers --> Domain
+        Domain --> Prisma
+    end
+
+    subgraph Infrastructure["Infrastructure"]
+        Postgres[("PostgreSQL 18")]
+        Storage[("S3-compatible storage")]
+    end
+
+    ProxyAPI["ProxyAPI<br/>OpenAI-compatible API"]
+
+    APIClient -->|"JSON / multipart"| Controllers
+    Prisma --> Postgres
+    Domain --> Storage
+    AIShell -.->|"future integration"| ProxyAPI
+```
+
 ## Frontend architecture
 
 - Nuxt 4 `app/` is the Nuxt application directory configured as `srcDir`: routing stays in `app/pages/`, layouts in `app/layouts/`, Nuxt plugins in `app/plugins/`, and static assets in `app/assets/`. The Nuxt shell contains no FSD slices.
@@ -61,6 +95,17 @@ The document applies to the code under `project/frontend/` and `project/backend/
 - Steiger enforces the standard FSD rules on the root FSD layers; `steiger.config.ts` ignores the Nuxt `app/` directory and tooling files. `npm run steiger` reports no problems. Architecture checks MUST pass before merging frontend changes.
 - Frontend tests use Vitest with `@nuxt/test-utils`, `@vue/test-utils` and `happy-dom`. Nuxt tests live in `tests/nuxt/` and run with `npm test`; `vitest.config.ts` configures the Nuxt test environment.
 - Visual rules, shadcn-vue component workflow and light/dark theme conventions are defined in [UI style](./ui-style).
+
+FSD layer import direction:
+
+```mermaid
+flowchart TD
+    Routes["app/pages/**<br/>route adapters"] --> Pages["pages"]
+    Pages --> Widgets["widgets"]
+    Widgets --> Features["features"]
+    Features --> Entities["entities"]
+    Entities --> Shared["shared"]
+```
 
 ## Backend architecture
 
@@ -98,7 +143,58 @@ The high-level domain entities are:
 - `Character` — planned project content; will belong to a project and store personality, facts and features.
 - `Story` — planned project content; will belong to a project and reference characters, storing generated plots and related content.
 
-Exact fields, constraints and relationships are defined in feature specifications.
+Implemented entities and relationships:
+
+```mermaid
+erDiagram
+    USER ||--o{ PROJECT : owns
+    USER ||--o{ PROJECT_MEMBER : participates
+    PROJECT ||--o{ PROJECT_MEMBER : contains
+    USER ||..o{ REFRESH_TOKEN : issues
+
+    USER {
+        int id PK
+        string email UK
+        string nickname UK
+        string passwordHash
+        Role role
+        timestamp deletedAt
+        timestamp createdAt
+        timestamp updatedAt
+    }
+    REFRESH_TOKEN {
+        string id PK
+        string familyId
+        string userId
+        timestamp createdAt
+        timestamp expiresAt
+        timestamp familyExpiresAt
+        timestamp usedAt
+        boolean revoked
+        json claims
+    }
+    PROJECT {
+        int id PK
+        int ownerId FK
+        string title
+        string slug UK
+        string description
+        ProjectVisibility visibility
+        string coverImageKey
+        string coverImageMime
+        timestamp createdAt
+        timestamp updatedAt
+    }
+    PROJECT_MEMBER {
+        int id PK
+        int projectId FK
+        int userId FK
+        ProjectPermission permission
+        timestamp createdAt
+    }
+```
+
+`Character` and `Story` remain planned and are not yet in the database schema. Exact fields, constraints and relationships are defined in feature specifications.
 
 ## Authentication and access
 

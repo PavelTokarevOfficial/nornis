@@ -35,6 +35,50 @@ Public registration, password recovery, profile editing, account deletion endpoi
 
 ## User scenarios
 
+Main sign-in, authenticated request, refresh and sign-out interactions:
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Page as Login page
+    participant API as API client
+    participant Auth as Backend auth
+    participant DB as PostgreSQL
+
+    User->>Page: Submit email and password
+    Page->>API: POST /api/auth/login
+    API->>Auth: Credentials
+    Auth->>DB: Find active user by email
+    DB-->>Auth: User row
+    Auth->>Auth: Verify password and issue tokens
+    Auth->>DB: Store hashed refresh token
+    Auth-->>API: 200 LoginResponse
+    API-->>Page: 200 LoginResponse
+    Page->>Page: Save session
+    Page-->>User: Redirect to /app
+
+    API->>Auth: Protected request with bearer token
+    Auth->>DB: Load active user and check deletedAt
+    DB-->>Auth: Active user
+    Auth-->>API: 200 PublicUser or 401
+
+    API->>Auth: POST /api/auth/refresh on 401
+    Auth->>DB: Mark token used and store replacement
+    Auth-->>API: 200 TokenPair
+    API->>Auth: Retry original request once
+    Note over API: Concurrent 401 responses share one refresh request
+
+    User->>Page: Sign out
+    Page->>API: POST /api/auth/logout
+    API->>Auth: Current refresh token
+    Auth->>DB: Revoke token family
+    Auth-->>API: 204
+    API-->>Page: 204
+    Page->>Page: Clear local session
+    Note over Page: Local session is cleared even when logout fails
+    Page-->>User: Redirect to localized login
+```
+
 ### Sign in
 
 1. Open `/app/login` or `/en/app/login`. The page has no header and shows a back-to-landing control; the form is temporarily prefilled with `admin@gmail.com` / `admin`.
@@ -91,6 +135,20 @@ Public registration, password recovery, profile editing, account deletion endpoi
 - The seeder checks each seeded email before creating an account. Accounts, nicknames and passwords are fixed constants in code; no seed credential environment variables are read. Existing rows are skipped without updating fields, including nickname and `deletedAt`. Password hashing happens only for accounts that are created.
 - On the frontend, the session contains `accessToken`, `refreshToken` and `{ id, email, nickname, role }`. Stored session data is validated before use; malformed stored data is removed. On client startup, a stored session refreshes its cached user from `/api/auth/me` without replacing the token pair, so database changes to nickname, email or role are reflected after reload.
 - The frontend API client adds `Authorization: Bearer <accessToken>` when a session exists, serializes JSON bodies, parses structured API errors, returns `undefined` for `204` responses and wraps network failures as `network_error`. It does not automatically retry login or refresh requests.
+
+Refresh token record lifecycle:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: login issues token
+    Active --> Used: successful refresh
+    Active --> Revoked: logout
+    Active --> Expired: 30-day family expiry
+    Used --> Revoked: reuse detected
+    Used --> Expired: 30-day family expiry
+    Revoked --> [*]
+    Expired --> [*]
+```
 
 ## API contracts
 

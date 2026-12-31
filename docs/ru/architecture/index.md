@@ -43,6 +43,40 @@
 | ИИ | OpenAI-совместимый API ProxyAPI, настраиваемая модель |
 | Инфраструктура | Docker, Docker Compose |
 
+## Архитектура системы
+
+```mermaid
+flowchart LR
+    subgraph Client["Клиент (Nuxt 4)"]
+        UI["Страницы, виджеты, функции"]
+        APIClient["shared/api<br/>bearer-аутентификация и повтор"]
+        Session["shared/session"]
+        UI --> APIClient
+        APIClient --> Session
+    end
+
+    subgraph Server["Backend (NestJS 12)"]
+        Controllers["REST-контроллеры<br/>/api"]
+        Domain["Доменные модули<br/>auth, users, projects, storage"]
+        Prisma["Prisma 8"]
+        AIShell["модуль ai (будущее)"]
+        Controllers --> Domain
+        Domain --> Prisma
+    end
+
+    subgraph Infrastructure["Инфраструктура"]
+        Postgres[("PostgreSQL 18")]
+        Storage[("S3-совместимое хранилище")]
+    end
+
+    ProxyAPI["ProxyAPI<br/>OpenAI-совместимый API"]
+
+    APIClient -->|"JSON / multipart"| Controllers
+    Prisma --> Postgres
+    Domain --> Storage
+    AIShell -.->|"будущая интеграция"| ProxyAPI
+```
+
 ## Архитектура frontend
 
 - Каталог `app/` Nuxt 4 — каталог приложения Nuxt, настроенный как `srcDir`: маршруты остаются в `app/pages/`, макеты — в `app/layouts/`, плагины Nuxt — в `app/plugins/`, статические ресурсы — в `app/assets/`. В оболочке Nuxt нет FSD-слайсов.
@@ -61,6 +95,17 @@
 - Steiger проверяет стандартные правила FSD для корневых слоёв FSD; `steiger.config.ts` игнорирует каталог Nuxt `app/` и служебные файлы. `npm run steiger` не находит проблем. Проверки архитектуры MUST проходить до слияния изменений frontend.
 - Тесты frontend используют Vitest с `@nuxt/test-utils`, `@vue/test-utils` и `happy-dom`. Тесты Nuxt лежат в `tests/nuxt/` и запускаются через `npm test`; `vitest.config.ts` настраивает окружение тестов Nuxt.
 - Визуальные правила, порядок работы с компонентами shadcn-vue и соглашения светлой/тёмной темы описаны в [Стиле интерфейса](./ui-style).
+
+Направление импортов слоёв FSD:
+
+```mermaid
+flowchart TD
+    Routes["app/pages/**<br/>адаптеры маршрутов"] --> Pages["pages"]
+    Pages --> Widgets["widgets"]
+    Widgets --> Features["features"]
+    Features --> Entities["entities"]
+    Entities --> Shared["shared"]
+```
 
 ## Архитектура backend
 
@@ -98,7 +143,58 @@ Backend — модульный монолит на NestJS 12. Модули ра�
 - `Character` — запланированный контент проекта; будет принадлежать проекту и хранить характер, факты и особенности.
 - `Story` — запланированный контент проекта; будет принадлежать проекту и ссылаться на персонажей, храня сгенерированные сюжеты и связанный контент.
 
-Точные поля, ограничения и связи определяются в спецификациях функций.
+Реализованные сущности и связи:
+
+```mermaid
+erDiagram
+    USER ||--o{ PROJECT : owns
+    USER ||--o{ PROJECT_MEMBER : participates
+    PROJECT ||--o{ PROJECT_MEMBER : contains
+    USER ||..o{ REFRESH_TOKEN : issues
+
+    USER {
+        int id PK
+        string email UK
+        string nickname UK
+        string passwordHash
+        Role role
+        timestamp deletedAt
+        timestamp createdAt
+        timestamp updatedAt
+    }
+    REFRESH_TOKEN {
+        string id PK
+        string familyId
+        string userId
+        timestamp createdAt
+        timestamp expiresAt
+        timestamp familyExpiresAt
+        timestamp usedAt
+        boolean revoked
+        json claims
+    }
+    PROJECT {
+        int id PK
+        int ownerId FK
+        string title
+        string slug UK
+        string description
+        ProjectVisibility visibility
+        string coverImageKey
+        string coverImageMime
+        timestamp createdAt
+        timestamp updatedAt
+    }
+    PROJECT_MEMBER {
+        int id PK
+        int projectId FK
+        int userId FK
+        ProjectPermission permission
+        timestamp createdAt
+    }
+```
+
+`Character` и `Story` остаются запланированными и ещё не входят в схему базы данных. Точные поля, ограничения и связи определяются в спецификациях функций.
 
 ## Авторизация и доступ
 
