@@ -25,6 +25,7 @@ Grouping rules:
 - Create a group only when its first specification appears; do not create empty groups or placeholders.
 - Recommended nesting depth is at most two levels: `<group>/<feature>.md`.
 - `index.md` inside a group describes the group scope and links to its specifications.
+- In the VitePress sidebar, a group MUST be nested under Specifications: the group entry links to its `index.md`, and its `items` contain the group's specifications.
 - Keep links to groups up to date in the root `index.md`.
 - File names are `kebab-case` and identical in `docs/ru/` and `docs/en/`.
 
