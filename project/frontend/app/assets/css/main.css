@@ -4,6 +4,13 @@
 @import 'tw-animate-css';
 @import 'shadcn-vue/tailwind.css';
 
+@source '../../../app';
+@source '../../../pages';
+@source '../../../widgets';
+@source '../../../features';
+@source '../../../entities';
+@source '../../../shared';
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

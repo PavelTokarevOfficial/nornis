@@ -19,6 +19,8 @@ npm run dev
 
 Open `http://localhost:3000`. Sign in at `/app/login` (English: `/en/app/login`) with a seeded account, then open `/app` (`/ru/app` and `/en/app` also work through i18n routing). The frontend session is stored in `localStorage`; see [`docs/en/specifications/auth/authentication.md`](../../docs/en/specifications/auth/authentication.md) for authentication behavior and [`docs/en/specifications/projects/project-workspaces.md`](../../docs/en/specifications/projects/project-workspaces.md) for project workspaces.
 
+Nuxt DevTools is enabled in development. Run `npm run dev` and open it with `Shift + Option + D` (`Shift + Alt + D` on Windows/Linux).
+
 ## Checks
 
 ```bash
