@@ -6,7 +6,7 @@ import { login, logout, syncCurrentUser } from '~~/features/auth'
 const SESSION = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
-  user: { id: 7, email: 'user@gmail.com', nickname: 'user', role: 'USER' as const }
+  user: { id: 7, email: 'user@gmail.com', nickname: 'user', role: 'USER' as const, avatarUrl: null }
 }
 
 function createApiMock() {

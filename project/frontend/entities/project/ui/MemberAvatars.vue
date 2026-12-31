@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { getInitials } from '~~/shared/lib'
-import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from '~~/shared/ui'
+import {
+  AvatarGroup,
+  AvatarGroupCount,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  UserAvatar
+} from '~~/shared/ui'
 import { useMemberAvatars } from '../model/memberAvatars'
 import type { ProjectMemberSummary, ProjectMemberUser } from '../model/types'
 
@@ -10,7 +17,7 @@ const props = defineProps<{
   limit?: number
 }>()
 
-const { visible, rest } = useMemberAvatars(
+const { visible, hidden, rest } = useMemberAvatars(
   () => props.owner,
   () => props.members,
   () => props.limit
@@ -18,10 +25,31 @@ const { visible, rest } = useMemberAvatars(
 </script>
 
 <template>
-  <AvatarGroup>
-    <Avatar v-for="person in visible" :key="person.id" size="sm" :title="person.nickname">
-      <AvatarFallback class="text-xs">{{ getInitials(person.nickname) }}</AvatarFallback>
-    </Avatar>
-    <AvatarGroupCount v-if="rest > 0">+{{ rest }}</AvatarGroupCount>
-  </AvatarGroup>
+  <TooltipProvider>
+    <AvatarGroup>
+      <Tooltip v-for="person in visible" :key="person.id">
+        <TooltipTrigger as-child>
+          <span class="inline-flex shrink-0 rounded-full" :aria-label="person.nickname">
+            <UserAvatar
+              :nickname="person.nickname"
+              :avatar-url="person.avatarUrl"
+              size="sm"
+              class="ring-2 ring-background"
+            />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">{{ person.nickname }}</TooltipContent>
+      </Tooltip>
+      <Tooltip v-if="rest > 0">
+        <TooltipTrigger as-child>
+          <span class="inline-flex shrink-0 rounded-full">
+            <AvatarGroupCount>+{{ rest }}</AvatarGroupCount>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          {{ hidden.map((person) => person.nickname).join(', ') }}
+        </TooltipContent>
+      </Tooltip>
+    </AvatarGroup>
+  </TooltipProvider>
 </template>

@@ -29,6 +29,8 @@ model User {
   nickname     String    @unique
   passwordHash String
   role         Role      @default(USER)
+  avatarKey    String?
+  avatarMime   String?
   deletedAt    DateTime?
   createdAt    DateTime  @default(now()) @onCreate(now())
   updatedAt    temporal.UpdatedAt

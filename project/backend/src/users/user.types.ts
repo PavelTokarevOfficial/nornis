@@ -5,6 +5,7 @@ export interface PublicUser {
   email: string;
   nickname: string;
   role: UserRole;
+  avatarUrl: string | null;
 }
 
 export interface UserCredentials {
@@ -15,4 +16,9 @@ export interface UserCredentials {
 export interface UserSearchResult {
   id: number;
   nickname: string;
+}
+
+export interface UserAvatarLocation {
+  avatarKey: string;
+  avatarMime: string;
 }

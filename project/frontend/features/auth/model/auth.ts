@@ -23,6 +23,7 @@ interface LoginResponse {
     email: string
     nickname: string
     role: 'ADMIN' | 'USER'
+    avatarUrl?: string | null
   }
 }
 
@@ -47,7 +48,10 @@ export async function login(api: ApiClient, credentials: LoginCredentials): Prom
   const session: AuthSession = {
     accessToken: response.accessToken,
     refreshToken: response.refreshToken,
-    user: response.user
+    user: {
+      ...response.user,
+      avatarUrl: response.user.avatarUrl ?? null
+    }
   }
   setSession(session)
   return session
@@ -69,8 +73,12 @@ export async function syncCurrentUser(api: ApiClient): Promise<AuthUser | null> 
     return null
   }
 
-  setSession({ ...latest, user: response })
-  return response
+  const user: AuthUser = {
+    ...response,
+    avatarUrl: response.avatarUrl ?? null
+  }
+  setSession({ ...latest, user })
+  return user
 }
 
 export async function logout(api: ApiClient): Promise<void> {

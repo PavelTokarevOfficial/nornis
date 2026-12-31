@@ -6,7 +6,7 @@ const BASE_URL = 'http://api.test/api'
 const SESSION: AuthSession = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
-  user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
+  user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null }
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -70,7 +70,7 @@ describe('shared/api client', () => {
             401
           )
         }
-        return jsonResponse({ id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' })
+        return jsonResponse({ id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null })
       }
       if (url === `${BASE_URL}/auth/refresh`) {
         return jsonResponse({ accessToken: 'access-2', refreshToken: 'refresh-2' })
@@ -84,7 +84,7 @@ describe('shared/api client', () => {
 
     const result = await api.request('/auth/me')
 
-    expect(result).toEqual({ id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' })
+    expect(result).toEqual({ id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null })
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(getSession()).toEqual({
       ...SESSION,

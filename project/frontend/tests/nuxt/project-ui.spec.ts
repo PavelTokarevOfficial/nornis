@@ -21,8 +21,8 @@ const ownerProject: ProjectDetail = {
   title: 'Мой проект',
   description: 'Описание проекта',
   visibility: 'PUBLIC',
-  owner: { id: 1, nickname: 'user' },
-  members: [{ userId: 2, nickname: 'anna', permission: 'READ' }],
+  owner: { id: 1, nickname: 'user', avatarUrl: null },
+  members: [{ userId: 2, nickname: 'anna', avatarUrl: null, permission: 'READ' }],
   coverUrl: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -79,7 +79,7 @@ function signIn(): void {
   setSession({
     accessToken: 'access-1',
     refreshToken: 'refresh-1',
-    user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
+    user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null }
   })
 }
 
@@ -119,6 +119,79 @@ describe('project UI', () => {
     expect(wrapper.find('.aspect-video').exists()).toBe(true)
     expect(wrapper.find('img').exists()).toBe(false)
 
+    wrapper.unmount()
+  })
+
+  it('renders member avatars with authenticated images and hover tooltips', async () => {
+    signIn()
+    const project: ProjectSummary = {
+      ...ownerProject,
+      owner: { id: 1, nickname: 'user', avatarUrl: '/users/1/avatar?v=2' },
+      members: [
+        {
+          userId: 2,
+          nickname: 'anna',
+          avatarUrl: '/users/2/avatar?v=3',
+          permission: 'READ'
+        },
+        { userId: 3, nickname: 'anton', avatarUrl: null, permission: 'READ' },
+        { userId: 4, nickname: 'alice', avatarUrl: null, permission: 'READ' },
+        { userId: 5, nickname: 'alex', avatarUrl: null, permission: 'READ' },
+        { userId: 6, nickname: 'andrew', avatarUrl: null, permission: 'READ' }
+      ]
+    }
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/avatar?v=2') || url.endsWith('/avatar?v=3')) {
+        return new Response(new Blob(['image'], { type: 'image/png' }), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' }
+        })
+      }
+      throw new Error(`Unexpected request: ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    vi.spyOn(window.HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true)
+    vi.spyOn(window.HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(1)
+
+    const wrapper = await mountSuspended(ProjectCard, { props: { project } })
+    await settle()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:3001/api/users/1/avatar?v=2',
+      expect.anything()
+    )
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:3001/api/users/2/avatar?v=3',
+      expect.anything()
+    )
+    expect(wrapper.findAll('img')).toHaveLength(2)
+    expect(wrapper.text()).toContain('+2')
+
+    function pointerMove(element: Element): void {
+      const event = new Event('pointermove')
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+      element.dispatchEvent(event)
+    }
+
+    const trigger = wrapper.get('[aria-label="user"]')
+    pointerMove(trigger.element)
+    await settle()
+
+    const tooltipTexts = (): string[] =>
+      Array.from(document.body.querySelectorAll('[data-slot="tooltip-content"]')).map(
+        (element) => element.textContent ?? ''
+      )
+    expect(tooltipTexts().some((text) => text.includes('user'))).toBe(true)
+
+    const overflowTrigger = wrapper.get('[data-slot="avatar-group-count"]').element.parentElement!
+    pointerMove(overflowTrigger)
+    await settle()
+
+    expect(tooltipTexts().some((text) => text.includes('alex, andrew'))).toBe(true)
+    trigger.element.dispatchEvent(new FocusEvent('focus'))
+    await settle()
+    expect(tooltipTexts().some((text) => text.includes('user'))).toBe(true)
     wrapper.unmount()
   })
 
@@ -288,8 +361,8 @@ describe('project UI', () => {
   it('manages members with nickname suggestions, permission updates and removal', async () => {
     signIn()
     const members: ProjectMembersResponse = {
-      owner: { id: 1, nickname: 'user' },
-      members: [{ userId: 2, nickname: 'anna', permission: 'READ' }]
+      owner: { id: 1, nickname: 'user', avatarUrl: null },
+      members: [{ userId: 2, nickname: 'anna', avatarUrl: null, permission: 'READ' }]
     }
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
@@ -310,13 +383,18 @@ describe('project UI', () => {
         }
         expect(body).toEqual({ nickname: 'anton', permission: 'EDIT' })
         return jsonResponse(
-          { userId: 4, nickname: 'anton', permission: 'EDIT' } satisfies ProjectMemberSummary,
+          {
+            userId: 4,
+            nickname: 'anton',
+            avatarUrl: null,
+            permission: 'EDIT'
+          } satisfies ProjectMemberSummary,
           201
         )
       }
       if (url.endsWith('/projects/moy-proekt/members/2') && method === 'PATCH') {
         expect(JSON.parse(String(init?.body))).toEqual({ permission: 'EDIT' })
-        return jsonResponse({ userId: 2, nickname: 'anna', permission: 'EDIT' })
+        return jsonResponse({ userId: 2, nickname: 'anna', avatarUrl: null, permission: 'EDIT' })
       }
       if (url.endsWith('/projects/moy-proekt/members/2') && method === 'DELETE') {
         return new Response(null, { status: 204 })

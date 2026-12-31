@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { LogOut, Settings, Sparkles } from '@lucide/vue'
+import { LogOut, Sparkles, UserRound } from '@lucide/vue'
 import { LocaleSwitcher } from '~~/features/locale-switcher'
 import { ThemeSwitcher } from '~~/features/theme-switcher'
-import { getInitials } from '~~/shared/lib'
 import {
-  Avatar,
-  AvatarFallback,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  UserAvatar
 } from '~~/shared/ui'
 import { useAppTopbar } from '../model/useAppTopbar'
 
@@ -34,12 +32,14 @@ const { t, localePath, user, loggingOut, logout } = useAppTopbar()
         <DropdownMenuTrigger as-child>
           <button
             type="button"
-            class="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            class="cursor-pointer rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             :aria-label="t('app.userMenu.open')"
           >
-            <Avatar size="lg">
-              <AvatarFallback>{{ getInitials(user.nickname) }}</AvatarFallback>
-            </Avatar>
+            <UserAvatar
+              :nickname="user.nickname"
+              :avatar-url="user.avatarUrl"
+              size="lg"
+            />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-56">
@@ -48,9 +48,11 @@ const { t, localePath, user, loggingOut, logout } = useAppTopbar()
             <span class="text-xs font-normal text-muted-foreground">{{ user.email }}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled>
-            <Settings />
-            {{ t('app.userMenu.settings') }}
+          <DropdownMenuItem as-child>
+            <NuxtLink :to="localePath('/app/profile/info')">
+              <UserRound />
+              {{ t('app.userMenu.profile') }}
+            </NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuItem :disabled="loggingOut" @select="logout">
             <LogOut />

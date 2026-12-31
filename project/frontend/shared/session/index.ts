@@ -7,6 +7,7 @@ export interface AuthUser {
   email: string
   nickname: string
   role: UserRole
+  avatarUrl: string | null
 }
 
 export interface AuthSession {
@@ -40,8 +41,25 @@ export function isAuthUser(value: unknown): value is AuthUser {
     value.email.length > 0 &&
     typeof value.nickname === 'string' &&
     value.nickname.length > 0 &&
-    (value.role === 'ADMIN' || value.role === 'USER')
+    (value.role === 'ADMIN' || value.role === 'USER') &&
+    (value.avatarUrl === undefined ||
+      value.avatarUrl === null ||
+      typeof value.avatarUrl === 'string')
   )
+}
+
+function normalizeUser(user: AuthUser): AuthUser {
+  return {
+    ...user,
+    avatarUrl: user.avatarUrl ?? null
+  }
+}
+
+function normalizeSession(session: AuthSession): AuthSession {
+  return {
+    ...session,
+    user: normalizeUser(session.user)
+  }
 }
 
 export function isAuthSession(value: unknown): value is AuthSession {
@@ -88,7 +106,7 @@ function readStoredSession(): AuthSession | null {
     }
     const parsed: unknown = JSON.parse(raw)
     if (isAuthSession(parsed)) {
-      return parsed
+      return normalizeSession(parsed)
     }
     store.removeItem(AUTH_STORAGE_KEY)
     return null
@@ -147,8 +165,17 @@ export function useAuthSession(): Readonly<Ref<AuthSession | null>> {
 
 export function setSession(next: AuthSession): void {
   ensureInitialized()
-  session.value = next
-  persistSession(next)
+  const normalized = normalizeSession(next)
+  session.value = normalized
+  persistSession(normalized)
+}
+
+export function updateSessionUser(user: AuthUser): void {
+  const current = getSession()
+  if (!current || current.user.id !== user.id) {
+    return
+  }
+  setSession({ ...current, user })
 }
 
 export function clearSession(): void {

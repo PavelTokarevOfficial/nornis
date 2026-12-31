@@ -18,8 +18,8 @@ const ownerProject: ProjectDetail = {
   title: 'Мой проект',
   description: 'Описание проекта',
   visibility: 'PUBLIC',
-  owner: { id: 1, nickname: 'user' },
-  members: [{ userId: 2, nickname: 'anna', permission: 'READ' }],
+  owner: { id: 1, nickname: 'user', avatarUrl: null },
+  members: [{ userId: 2, nickname: 'anna', avatarUrl: null, permission: 'READ' }],
   coverUrl: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -48,7 +48,7 @@ function signIn(): void {
   setSession({
     accessToken: 'access-1',
     refreshToken: 'refresh-1',
-    user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
+    user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null }
   })
 }
 

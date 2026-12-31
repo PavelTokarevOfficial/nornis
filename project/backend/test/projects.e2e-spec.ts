@@ -122,6 +122,13 @@ describe('Projects (e2e)', () => {
     return req.expect(201);
   }
 
+  beforeEach(() => {
+    storage?.objects.clear();
+    if (storage) {
+      storage.deletedKeys.length = 0;
+    }
+  });
+
   beforeAll(async () => {
     passwordHash = await PASSWORD_HASHER.hash(PASSWORD);
     storage = new InMemoryStorage();
@@ -194,6 +201,7 @@ describe('Projects (e2e)', () => {
     expect(firstBody.owner).toEqual({
       id: owner.id,
       nickname: owner.nickname,
+      avatarUrl: null,
     });
     expect(firstBody.members).toEqual([]);
     expect(firstBody.isOwner).toBe(true);
@@ -391,6 +399,7 @@ describe('Projects (e2e)', () => {
     expect(added.body).toEqual({
       userId: member.id,
       nickname: member.nickname,
+      avatarUrl: null,
       permission: 'READ',
     });
 
@@ -423,11 +432,12 @@ describe('Projects (e2e)', () => {
       .set(auth(owner.token))
       .expect(200);
     expect(list.body).toEqual({
-      owner: { id: owner.id, nickname: owner.nickname },
+      owner: { id: owner.id, nickname: owner.nickname, avatarUrl: null },
       members: [
         {
           userId: member.id,
           nickname: member.nickname,
+          avatarUrl: null,
           permission: 'READ',
         },
       ],
@@ -441,6 +451,7 @@ describe('Projects (e2e)', () => {
     expect(changed.body).toEqual({
       userId: member.id,
       nickname: member.nickname,
+      avatarUrl: null,
       permission: 'EDIT',
     });
 
@@ -487,6 +498,108 @@ describe('Projects (e2e)', () => {
       .set(auth(owner.token))
       .expect(404);
     expectError(removeAgain.body, 404, 'member_not_found');
+  });
+
+  it('includes user avatar URLs in project lists, details and member responses', async () => {
+    const owner = await createUser();
+    const member = await createUser();
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+    const ownerAvatar = await request(app.getHttpServer())
+      .put('/api/users/me/avatar')
+      .set(auth(owner.token))
+      .attach('avatar', png, {
+        filename: 'owner.png',
+        contentType: 'image/png',
+      })
+      .expect(200);
+    const memberAvatar = await request(app.getHttpServer())
+      .put('/api/users/me/avatar')
+      .set(auth(member.token))
+      .attach('avatar', png, {
+        filename: 'member.png',
+        contentType: 'image/png',
+      })
+      .expect(200);
+    const ownerAvatarUrl = (ownerAvatar.body as { avatarUrl: string }).avatarUrl;
+    const memberAvatarUrl = (memberAvatar.body as { avatarUrl: string })
+      .avatarUrl;
+    expect(ownerAvatarUrl).toMatch(
+      new RegExp(`^/users/${owner.id}/avatar\\?v=\\d+$`),
+    );
+    expect(memberAvatarUrl).toMatch(
+      new RegExp(`^/users/${member.id}/avatar\\?v=\\d+$`),
+    );
+
+    const created = await createProject(owner.token, {
+      title: `Avatars ${randomUUID().slice(0, 4)}`,
+    });
+    const project = created.body as { id: number; slug: string };
+    const added = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/members`)
+      .set(auth(owner.token))
+      .send({ nickname: member.nickname })
+      .expect(201);
+    expect(added.body).toMatchObject({
+      userId: member.id,
+      nickname: member.nickname,
+      avatarUrl: memberAvatarUrl,
+      permission: 'READ',
+    });
+
+    const list = await request(app.getHttpServer())
+      .get('/api/projects')
+      .set(auth(owner.token))
+      .expect(200);
+    const listed = (
+      list.body as Array<{
+        id: number;
+        owner: { id: number; avatarUrl: string | null };
+        members: Array<{ userId: number; avatarUrl: string | null }>;
+      }>
+    ).find((entry) => entry.id === project.id);
+    expect(listed?.owner).toEqual({
+      id: owner.id,
+      nickname: owner.nickname,
+      avatarUrl: ownerAvatarUrl,
+    });
+    expect(listed?.members).toEqual([
+      {
+        userId: member.id,
+        nickname: member.nickname,
+        avatarUrl: memberAvatarUrl,
+        permission: 'READ',
+      },
+    ]);
+
+    const detail = await request(app.getHttpServer())
+      .get(`/api/projects/${project.slug}`)
+      .set(auth(owner.token))
+      .expect(200);
+    expect(detail.body).toMatchObject({
+      owner: { avatarUrl: ownerAvatarUrl },
+      members: [{ avatarUrl: memberAvatarUrl }],
+    });
+
+    const members = await request(app.getHttpServer())
+      .get(`/api/projects/${project.slug}/members`)
+      .set(auth(owner.token))
+      .expect(200);
+    expect(members.body).toEqual({
+      owner: {
+        id: owner.id,
+        nickname: owner.nickname,
+        avatarUrl: ownerAvatarUrl,
+      },
+      members: [
+        {
+          userId: member.id,
+          nickname: member.nickname,
+          avatarUrl: memberAvatarUrl,
+          permission: 'READ',
+        },
+      ],
+    });
   });
 
   it('uploads, serves and replaces project covers and validates cover files', async () => {

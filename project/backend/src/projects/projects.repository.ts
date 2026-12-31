@@ -27,11 +27,15 @@ export class ProjectsRepository {
           project.members.some((member) => member.userId.eq(userId)),
         ),
       )
-      .include('owner', (owner) => owner.select('id', 'nickname'))
+      .include('owner', (owner) =>
+        owner.select('id', 'nickname', 'avatarKey', 'updatedAt'),
+      )
       .include('members', (member) =>
         member
           .select('userId', 'permission', 'createdAt')
-          .include('user', (user) => user.select('id', 'nickname')),
+          .include('user', (user) =>
+            user.select('id', 'nickname', 'avatarKey', 'updatedAt'),
+          ),
       )
       .orderBy((project) => project.updatedAt.desc())
       .all();
@@ -40,11 +44,15 @@ export class ProjectsRepository {
   async findBySlug(slug: string) {
     return this.projects
       .where({ slug })
-      .include('owner', (owner) => owner.select('id', 'nickname'))
+      .include('owner', (owner) =>
+        owner.select('id', 'nickname', 'avatarKey', 'updatedAt'),
+      )
       .include('members', (member) =>
         member
           .select('userId', 'permission', 'createdAt')
-          .include('user', (user) => user.select('id', 'nickname')),
+          .include('user', (user) =>
+            user.select('id', 'nickname', 'avatarKey', 'updatedAt'),
+          ),
       )
       .first();
   }
@@ -95,7 +103,9 @@ export class ProjectsRepository {
   async findMemberWithUser(projectId: number, userId: number) {
     return this.members
       .where({ projectId, userId })
-      .include('user', (user) => user.select('id', 'nickname'))
+      .include('user', (user) =>
+        user.select('id', 'nickname', 'avatarKey', 'updatedAt'),
+      )
       .first();
   }
 

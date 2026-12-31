@@ -8,10 +8,15 @@ export function useMemberAvatars(
 ) {
   const people = computed(() => {
     const entries = [
-      { id: owner().id, nickname: owner().nickname },
+      {
+        id: owner().id,
+        nickname: owner().nickname,
+        avatarUrl: owner().avatarUrl
+      },
       ...members().map((member) => ({
         id: member.userId,
-        nickname: member.nickname
+        nickname: member.nickname,
+        avatarUrl: member.avatarUrl
       }))
     ]
     return entries.filter(
@@ -20,7 +25,8 @@ export function useMemberAvatars(
   })
 
   const visible = computed(() => people.value.slice(0, limit() ?? 4))
-  const rest = computed(() => Math.max(0, people.value.length - visible.value.length))
+  const hidden = computed(() => people.value.slice(visible.value.length))
+  const rest = computed(() => hidden.value.length)
 
-  return { visible, rest }
+  return { visible, hidden, rest }
 }

@@ -4,11 +4,13 @@ export type ProjectPermission = 'READ' | 'EDIT';
 export interface ProjectMemberUser {
   id: number;
   nickname: string;
+  avatarUrl: string | null;
 }
 
 export interface ProjectMemberSummary {
   userId: number;
   nickname: string;
+  avatarUrl: string | null;
   permission: ProjectPermission;
 }
 
