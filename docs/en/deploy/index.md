@@ -14,6 +14,29 @@ This section applies when choosing infrastructure and application publishing set
 
 Docker Compose launches four services: `frontend`, `backend`, `postgres` and `minio`. The `minio` service uses the MinIO-compatible Silo image (`pgsty/silo`); the service name and environment variables remain MinIO-compatible.
 
+Local development infrastructure:
+
+```mermaid
+flowchart TB
+    Browser["Developer browser"]
+
+    subgraph Compose["Local Docker Compose"]
+        Frontend["frontend :3000"]
+        Backend["backend :3001<br/>db:update → db:seed → start:dev"]
+        Postgres[("postgres :5432")]
+        Minio[("minio :9000 / :9001<br/>pgsty/silo")]
+
+        Frontend -->|"API calls, starts after backend readiness"| Backend
+        Backend -->|"Prisma, starts after postgres health"| Postgres
+        Backend -->|"S3, starts after minio health"| Minio
+    end
+
+    ProxyAPI["ProxyAPI"]
+
+    Browser --> Frontend
+    Backend -.->|"future AI integration"| ProxyAPI
+```
+
 1. Copy `.env.example` to `.env` and fill in local values such as `PROXYAPI_API_KEY` and `AI_MODEL`. Replace `JWT_SECRET` outside local development.
 2. Run `docker compose up --build`.
 3. Open the frontend at `http://localhost:3000`, the backend liveness check at `http://localhost:3001/api/health`, and readiness at `http://localhost:3001/api/health/ready`.
@@ -37,6 +60,29 @@ npm run build && npm run lint && npm test && npm run test:e2e
 ### Documentation publishing
 
 GitHub Pages publishes the documentation from `.github/workflows/deploy.yml`. The workflow runs on pushes to `main` and on manual dispatch. The Pages source MUST be configured as GitHub Actions (`build_type: workflow`).
+
+```mermaid
+flowchart LR
+    subgraph Repo["Repository"]
+        Trigger["Push to main or manual dispatch"]
+        Sources["docs/ sources"]
+    end
+
+    subgraph CI["GitHub Actions"]
+        Build["npm ci<br/>npm run docs:build<br/>BASE_PATH set"]
+        Artifact["Pages artifact"]
+        Deploy["deploy-pages"]
+        Build --> Artifact --> Deploy
+    end
+
+    subgraph Hosting["GitHub Pages"]
+        Pages["Published documentation"]
+    end
+
+    Trigger --> Build
+    Sources --> Build
+    Deploy --> Pages
+```
 
 - Published documentation: `https://paveltokarevofficial.github.io/nornis/`.
 - The workflow sets `BASE_PATH` for the repository path and builds VitePress to `docs/.vitepress/dist`.

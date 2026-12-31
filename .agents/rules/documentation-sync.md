@@ -13,7 +13,7 @@ Any time a file in `docs/ru/` or `docs/en/` is created, changed, renamed or dele
    - RU: `docs/ru/<path>`
    - EN: `docs/en/<path>`
 3. If the counterpart is missing, create it.
-4. Update VitePress navigation in `docs/.vitepress/config.mts` only if a new page was added or renamed.
+4. Update VitePress navigation in `docs/.vitepress/config.mts` only if a new page was added or renamed. Keep specification groups nested: the group entry links to its `index.md` and contains its specifications in `items`.
 5. Do not re-translate unchanged documents.
 
 ## Content parity

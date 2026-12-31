@@ -46,15 +46,27 @@ const ruSidebar = [
     collapsed: true,
     items: [
       { text: 'Index', link: '/specifications/' },
-      { text: 'Аутентификация', link: '/specifications/auth/' },
       {
-        text: 'Аутентификация и учётные записи',
-        link: '/specifications/auth/authentication'
+        text: 'Аутентификация',
+        link: '/specifications/auth/',
+        collapsed: false,
+        items: [
+          {
+            text: 'Аутентификация и учётные записи',
+            link: '/specifications/auth/authentication'
+          }
+        ]
       },
-      { text: 'Проекты', link: '/specifications/projects/' },
       {
-        text: 'Рабочие пространства проектов',
-        link: '/specifications/projects/project-workspaces'
+        text: 'Проекты',
+        link: '/specifications/projects/',
+        collapsed: false,
+        items: [
+          {
+            text: 'Рабочие пространства проектов',
+            link: '/specifications/projects/project-workspaces'
+          }
+        ]
       }
     ]
   },
@@ -112,15 +124,27 @@ const enSidebar = [
     collapsed: true,
     items: [
       { text: 'Index', link: '/en/specifications/' },
-      { text: 'Authentication', link: '/en/specifications/auth/' },
       {
-        text: 'Authentication and accounts',
-        link: '/en/specifications/auth/authentication'
+        text: 'Authentication',
+        link: '/en/specifications/auth/',
+        collapsed: false,
+        items: [
+          {
+            text: 'Authentication and accounts',
+            link: '/en/specifications/auth/authentication'
+          }
+        ]
       },
-      { text: 'Projects', link: '/en/specifications/projects/' },
       {
-        text: 'Project workspaces',
-        link: '/en/specifications/projects/project-workspaces'
+        text: 'Projects',
+        link: '/en/specifications/projects/',
+        collapsed: false,
+        items: [
+          {
+            text: 'Project workspaces',
+            link: '/en/specifications/projects/project-workspaces'
+          }
+        ]
       }
     ]
   },
@@ -137,6 +161,12 @@ export default withMermaid(defineConfig({
   title: 'Project Docs',
   description: 'AI-ready project template documentation',
   base: process.env.BASE_PATH || '/',
+  vite: {
+    optimizeDeps: {
+      // Mermaid is imported by the plugin from node_modules, outside Vite's initial scan.
+      include: ['mermaid']
+    }
+  },
   rewrites: {
     'ru/:rest*': ':rest*'
   },

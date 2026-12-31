@@ -14,6 +14,29 @@
 
 Docker Compose запускает четыре сервиса: `frontend`, `backend`, `postgres` и `minio`. Сервис `minio` использует MinIO-совместимый образ Silo (`pgsty/silo`); имя сервиса и переменные окружения остаются MinIO-совместимыми.
 
+Схема локальной инфраструктуры:
+
+```mermaid
+flowchart TB
+    Browser["Браузер разработчика"]
+
+    subgraph Compose["Локальный Docker Compose"]
+        Frontend["frontend :3000"]
+        Backend["backend :3001<br/>db:update → db:seed → start:dev"]
+        Postgres[("postgres :5432")]
+        Minio[("minio :9000 / :9001<br/>pgsty/silo")]
+
+        Frontend -->|"API-вызовы, запуск после готовности backend"| Backend
+        Backend -->|"Prisma, запуск после готовности postgres"| Postgres
+        Backend -->|"S3, запуск после готовности minio"| Minio
+    end
+
+    ProxyAPI["ProxyAPI"]
+
+    Browser --> Frontend
+    Backend -.->|"будущая интеграция ИИ"| ProxyAPI
+```
+
 1. Скопируйте `.env.example` в `.env` и при необходимости заполните локальные значения, например `PROXYAPI_API_KEY` и `AI_MODEL`. Замените `JWT_SECRET` вне локальной разработки.
 2. Запустите `docker compose up --build`.
 3. Откройте frontend по адресу `http://localhost:3000`, liveness backend — `http://localhost:3001/api/health`, readiness — `http://localhost:3001/api/health/ready`.
@@ -37,6 +60,29 @@ npm run build && npm run lint && npm test && npm run test:e2e
 ### Публикация документации
 
 GitHub Pages публикует документацию через `.github/workflows/deploy.yml`. Workflow запускается при пуше в `main` и вручную. Источник Pages MUST быть настроен как GitHub Actions (`build_type: workflow`).
+
+```mermaid
+flowchart LR
+    subgraph Repo["Репозиторий"]
+        Trigger["Пуш в main или ручной запуск"]
+        Sources["Исходники docs/"]
+    end
+
+    subgraph CI["GitHub Actions"]
+        Build["npm ci<br/>npm run docs:build<br/>Задание BASE_PATH"]
+        Artifact["Артефакт Pages"]
+        Deploy["deploy-pages"]
+        Build --> Artifact --> Deploy
+    end
+
+    subgraph Hosting["GitHub Pages"]
+        Pages["Опубликованная документация"]
+    end
+
+    Trigger --> Build
+    Sources --> Build
+    Deploy --> Pages
+```
 
 - Опубликованная документация: `https://paveltokarevofficial.github.io/nornis/`.
 - Workflow задаёт `BASE_PATH` под путь репозитория и собирает VitePress в `docs/.vitepress/dist`.
