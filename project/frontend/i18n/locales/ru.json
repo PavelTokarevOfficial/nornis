@@ -86,7 +86,8 @@
     "projectTitle": "Проект",
     "projectSettingsTitle": "Настройки проекта",
     "projectMembersTitle": "Участники проекта",
-    "profileTitle": "Профиль"
+    "profileTitle": "Профиль",
+    "documentTitle": "Документ"
   },
   "theme": {
     "toggle": "Переключить тему"
@@ -228,6 +229,191 @@
         "nicknameRequired": "Введите никнейм.",
         "nicknameTooLong": "Никнейм не длиннее 64 символов."
       }
+    }
+  },
+  "documents": {
+    "tree": {
+      "title": "Документы",
+      "empty": "Пока нет документов",
+      "loading": "Загрузка документов…",
+      "error": "Не удалось загрузить документы.",
+      "retry": "Повторить",
+      "expand": "Развернуть",
+      "collapse": "Свернуть",
+      "actions": "Действия с документом",
+      "createChild": "Создать поддокумент",
+      "rename": "Переименовать",
+      "delete": "Удалить"
+    },
+    "create": {
+      "title": "Новый документ",
+      "description": "Выберите тип и заполните название.",
+      "submit": "Создать",
+      "submitting": "Создание…"
+    },
+    "rename": {
+      "title": "Переименовать документ",
+      "description": "Введите новое название документа.",
+      "submit": "Сохранить",
+      "submitting": "Сохранение…"
+    },
+    "delete": {
+      "title": "Удалить документ?",
+      "description": "Документ «{title}» и все вложенные документы будут удалены вместе с изображениями. Это действие нельзя отменить.",
+      "submit": "Удалить",
+      "deleting": "Удаление…"
+    },
+    "properties": {
+      "open": "Свойства документа",
+      "title": "Свойства документа",
+      "description": "Название, тип, иконка и даты документа.",
+      "submit": "Сохранить",
+      "submitting": "Сохранение…"
+    },
+    "form": {
+      "title": "Название",
+      "titlePlaceholder": "Название документа",
+      "type": "Тип",
+      "icon": "Иконка",
+      "iconPlaceholder": "По умолчанию: {icon}",
+      "iconHelp": "Необязательно. Эмодзи или короткий символ.",
+      "startDate": "Дата начала",
+      "endDate": "Дата окончания"
+    },
+    "validation": {
+      "titleRequired": "Введите название.",
+      "titleTooLong": "Название не длиннее 200 символов.",
+      "iconTooLong": "Иконка не длиннее 32 символов.",
+      "startDateRequired": "Укажите дату начала.",
+      "endDateRequired": "Укажите дату окончания.",
+      "dateInvalid": "Дата должна быть в формате ГГГГ-ММ-ДД.",
+      "endBeforeStart": "Дата окончания не может быть раньше даты начала."
+    },
+    "errors": {
+      "network": "Не удалось связаться с сервером. Попробуйте ещё раз.",
+      "load": "Не удалось загрузить документы.",
+      "generic": "Не удалось выполнить действие. Попробуйте ещё раз.",
+      "editForbidden": "У вас нет прав на редактирование этого проекта.",
+      "notFound": "Документ не найден",
+      "notFoundDescription": "Документ удалён или у вас нет к нему доступа.",
+      "loadDocument": "Не удалось загрузить документ.",
+      "save": "Не удалось сохранить изменения. Попробуйте ещё раз.",
+      "backToProject": "К проекту",
+      "systemProtected": "Встроенные разделы нельзя переименовать, перенести или удалить.",
+      "typeNotAllowed": "Этот тип документа нельзя разместить здесь.",
+      "datesInvalid": "Проверьте даты: они обязательны для историй и событий, а дата окончания не может быть раньше даты начала."
+    },
+    "page": {
+      "readOnly": "Только чтение",
+      "status": {
+        "saving": "Сохранение…",
+        "saved": "Сохранено",
+        "error": "Ошибка сохранения",
+        "retry": "Повторить"
+      },
+      "addImage": "Добавить изображение",
+      "uploadingImage": "Загрузка изображения…",
+      "editorLoading": "Загрузка редактора…",
+      "loading": "Загрузка документа…",
+      "editorError": "Не удалось загрузить редактор.",
+      "dateRange": "{start} — {end}"
+    },
+    "image": {
+      "errors": {
+        "invalid_type": "Нужен файл PNG, JPEG, WebP или GIF.",
+        "too_large": "Файл больше 5 МБ.",
+        "network": "Не удалось связаться с сервером. Попробуйте ещё раз.",
+        "generic": "Не удалось загрузить изображение. Попробуйте ещё раз."
+      }
+    },
+    "systemSections": {
+      "PROJECT_DESCRIPTION": "Описание проекта",
+      "ENVIRONMENT": "Окружение",
+      "PLOT": "Сюжет"
+    },
+    "types": {
+      "NOTE": "Заметка",
+      "SECTION": "Раздел",
+      "CHARACTER": "Персонаж",
+      "LOCATION": "Место",
+      "PLANET": "Планета",
+      "RACE": "Раса",
+      "FACTION": "Фракция",
+      "ITEM": "Предмет",
+      "EVENT": "Событие",
+      "STORY": "История",
+      "TIMELINE": "Таймлайн"
+    },
+    "editor": {
+      "placeholder": "Начните писать…",
+      "crepe": {
+        "confirm": "Подтвердить",
+        "placeholder": "Начните писать…",
+        "bold": "Жирный",
+        "italic": "Курсив",
+        "strikethrough": "Зачёркнутый",
+        "inlineCode": "Моноширинный",
+        "inlineMath": "Формула",
+        "link": "Ссылка",
+        "footnote": "Сноска",
+        "paragraph": "Текст",
+        "heading1": "Заголовок 1",
+        "heading2": "Заголовок 2",
+        "heading3": "Заголовок 3",
+        "heading4": "Заголовок 4",
+        "heading5": "Заголовок 5",
+        "heading6": "Заголовок 6",
+        "quote": "Цитата",
+        "divider": "Разделитель",
+        "bulletList": "Маркированный список",
+        "orderedList": "Нумерованный список",
+        "taskList": "Список задач",
+        "image": "Изображение",
+        "table": "Таблица",
+        "codeBlock": "Блок кода",
+        "mathBlock": "Блок формулы",
+        "diagram": "Диаграмма",
+        "frontmatter": "Метаданные",
+        "slashTextGroup": "Текст",
+        "slashListGroup": "Списки",
+        "slashAdvancedGroup": "Дополнительно",
+        "slashComponentGroup": "Компоненты",
+        "slashText": "Текст",
+        "slashBulletList": "Маркированный список",
+        "slashOrderedList": "Нумерованный список",
+        "slashTaskList": "Список задач",
+        "slashCodeBlock": "Код",
+        "slashMath": "Формула",
+        "addBlock": "Добавить блок",
+        "upload": "Загрузить",
+        "uploadFile": "Загрузить файл",
+        "pasteLink": "или вставьте ссылку",
+        "caption": "Подпись к изображению",
+        "linkPlaceholder": "Вставьте ссылку…",
+        "linkCopy": "Копировать ссылку",
+        "linkEdit": "Изменить ссылку",
+        "linkRemove": "Удалить ссылку",
+        "codeSearchLanguage": "Найти язык",
+        "codeNoResult": "Ничего не найдено",
+        "codeNoLanguage": "Текст",
+        "codeCopy": "Копировать",
+        "codeEdit": "Редактировать",
+        "codeHide": "Скрыть",
+        "codePreview": "Просмотр",
+        "codePreviewLoading": "Загрузка…",
+        "tableAddRow": "Добавить строку",
+        "tableAddColumn": "Добавить столбец",
+        "tableDeleteRow": "Удалить строку",
+        "tableDeleteColumn": "Удалить столбец",
+        "tableAlignLeft": "Выровнять столбец по левому краю",
+        "tableAlignCenter": "Выровнять столбец по центру",
+        "tableAlignRight": "Выровнять столбец по правому краю"
+      }
+    },
+    "navigation": {
+      "label": "Навигация по сюжету",
+      "previous": "Предыдущий",
+      "next": "Следующий"
     }
   },
   "profile": {

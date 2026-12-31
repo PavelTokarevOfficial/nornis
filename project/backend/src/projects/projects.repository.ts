@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { and, or } from '@prisma/orm-postgres/orm-client';
+import { DOCUMENT_SYSTEM_SECTIONS } from '../documents/document.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   ProjectPermission,
@@ -57,6 +58,22 @@ export class ProjectsRepository {
       .first();
   }
 
+  async findById(id: number) {
+    return this.projects
+      .where({ id })
+      .include('owner', (owner) =>
+        owner.select('id', 'nickname', 'avatarKey', 'updatedAt'),
+      )
+      .include('members', (member) =>
+        member
+          .select('userId', 'permission', 'createdAt')
+          .include('user', (user) =>
+            user.select('id', 'nickname', 'avatarKey', 'updatedAt'),
+          ),
+      )
+      .first();
+  }
+
   async findBasicBySlug(slug: string) {
     return this.projects.where({ slug }).first();
   }
@@ -83,7 +100,22 @@ export class ProjectsRepository {
     coverImageKey?: string;
     coverImageMime?: string;
   }) {
-    return this.projects.create(data);
+    return this.prisma.client.transaction(async (tx) => {
+      const project = await tx.orm.public.Project.create(data);
+      for (const section of DOCUMENT_SYSTEM_SECTIONS) {
+        await tx.orm.public.Document.create({
+          projectId: project.id,
+          parentId: null,
+          position: section.position,
+          type: 'SECTION',
+          systemKey: section.key,
+          icon: null,
+          title: section.title,
+          content: '',
+        });
+      }
+      return project;
+    });
   }
 
   async update(

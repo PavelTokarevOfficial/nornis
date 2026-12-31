@@ -26,6 +26,7 @@ import {
   UserAvatar
 } from '~~/shared/ui'
 import { useProjectShell } from '../model/useProjectShell'
+import DocumentTree from './DocumentTree.vue'
 
 const props = defineProps<{
   project: ProjectDetail
@@ -72,7 +73,9 @@ const { t, locale, localePath, user, isDark, loggingOut, changeLocale, selectThe
         </div>
       </SidebarHeader>
 
-      <SidebarContent />
+      <SidebarContent>
+        <DocumentTree :project="props.project" />
+      </SidebarContent>
 
       <SidebarFooter class="group-data-[collapsible=icon]:p-1!">
         <SidebarMenu class="group-data-[collapsible=icon]:items-center">
@@ -84,11 +87,7 @@ const { t, locale, localePath, user, isDark, loggingOut, changeLocale, selectThe
                   class="group-data-[collapsible=icon]:size-10!"
                   :aria-label="t('app.userMenu.open')"
                 >
-                  <UserAvatar
-                    :nickname="user.nickname"
-                    :avatar-url="user.avatarUrl"
-                    size="lg"
-                  />
+                  <UserAvatar :nickname="user.nickname" :avatar-url="user.avatarUrl" size="lg" />
                   <span class="truncate group-data-[collapsible=icon]:hidden">
                     {{ user.nickname }}
                   </span>

@@ -18,6 +18,8 @@
   },
   "dependencies": {
     "@lucide/vue": "^1.97.0",
+    "@milkdown/crepe": "^7.28.1",
+    "@milkdown/kit": "^7.28.1",
     "@nuxtjs/i18n": "^10.8.0",
     "@pinia/nuxt": "^1.0.4",
     "@tailwindcss/vite": "^4.3.5",

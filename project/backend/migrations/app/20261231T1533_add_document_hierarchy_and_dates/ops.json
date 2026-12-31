@@ -1,0 +1,278 @@
+[
+  {
+    "id": "dropCheckConstraint.Document.Document_type_check_d8319e7e",
+    "label": "Drop check constraint \"Document_type_check_d8319e7e\" on \"Document\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Document_type_check_d8319e7e",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Document_type_check_d8319e7e\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_type_check_d8319e7e",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Document_type_check_d8319e7e\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"Document_type_check_d8319e7e\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" DROP CONSTRAINT \"Document_type_check_d8319e7e\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Document_type_check_d8319e7e\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_type_check_d8319e7e",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Document_type_check_d8319e7e\" on \"Document\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.Document.endDate",
+    "label": "Add column \"endDate\" to \"Document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "endDate",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"endDate\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "endDate"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"endDate\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"endDate\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" ADD COLUMN \"endDate\" date"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"endDate\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "endDate"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"endDate\" on \"Document\""
+        }
+      },
+      {
+        "description": "verify column \"endDate\" has type \"date\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "endDate",
+          "date"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Document.startDate",
+    "label": "Add column \"startDate\" to \"Document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "startDate",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"startDate\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "startDate"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"startDate\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"startDate\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" ADD COLUMN \"startDate\" date"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"startDate\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "startDate"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"startDate\" on \"Document\""
+        }
+      },
+      {
+        "description": "verify column \"startDate\" has type \"date\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "startDate",
+          "date"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "removeStoredValue.Document.type.RULE",
+    "label": "Remove value \"RULE\" from column \"type\" of \"Document\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "type",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"type\" of \"Document\" takes NULL, or no row holds \"RULE\" in it",
+        "sql": "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $2 AND column_name = $3 AND is_nullable = 'YES') OR NOT EXISTS (SELECT 1 FROM \"public\".\"Document\" WHERE \"type\" = $1) AS result",
+        "params": [
+          "RULE",
+          "Document",
+          "type"
+        ],
+        "meta": {
+          "rowsHoldingValue": {
+            "enumValue": {
+              "namespaceId": "public",
+              "enum": "DocumentType",
+              "member": "RULE"
+            },
+            "value": "RULE",
+            "codecRef": {
+              "codecId": "pg/text@1"
+            },
+            "table": "Document",
+            "column": "type",
+            "storedValue": "RULE"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "remove value \"RULE\" from column \"type\"",
+        "sql": "UPDATE \"public\".\"Document\" SET \"type\" = NULL WHERE \"type\" = $1",
+        "params": [
+          "RULE"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify no row of \"Document\" holds value \"RULE\" in column \"type\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"public\".\"Document\" WHERE \"type\" = $1) AS result",
+        "params": [
+          "RULE"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Document.Document_type_check_e10f1161",
+    "label": "Add check constraint \"Document_type_check_e10f1161\" on \"Document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Document_type_check_e10f1161",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Document_type_check_e10f1161\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_type_check_e10f1161",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Document_type_check_e10f1161\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Document_type_check_e10f1161\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" ADD CONSTRAINT \"Document_type_check_e10f1161\" CHECK (\"type\" IN ('NOTE', 'SECTION', 'CHARACTER', 'LOCATION', 'PLANET', 'RACE', 'FACTION', 'ITEM', 'EVENT', 'STORY', 'TIMELINE'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Document_type_check_e10f1161\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Document_type_check_e10f1161",
+          "public",
+          "\"public\".\"Document\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]

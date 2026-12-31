@@ -86,7 +86,8 @@
     "projectTitle": "Project",
     "projectSettingsTitle": "Project settings",
     "projectMembersTitle": "Project members",
-    "profileTitle": "Profile"
+    "profileTitle": "Profile",
+    "documentTitle": "Document"
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -228,6 +229,191 @@
         "nicknameRequired": "Enter a nickname.",
         "nicknameTooLong": "The nickname must be at most 64 characters."
       }
+    }
+  },
+  "documents": {
+    "tree": {
+      "title": "Documents",
+      "empty": "No documents yet",
+      "loading": "Loading documents…",
+      "error": "Could not load documents.",
+      "retry": "Retry",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "actions": "Document actions",
+      "createChild": "Create subdocument",
+      "rename": "Rename",
+      "delete": "Delete"
+    },
+    "create": {
+      "title": "New document",
+      "description": "Choose a type and enter a title.",
+      "submit": "Create",
+      "submitting": "Creating…"
+    },
+    "rename": {
+      "title": "Rename document",
+      "description": "Enter a new document title.",
+      "submit": "Save",
+      "submitting": "Saving…"
+    },
+    "delete": {
+      "title": "Delete document?",
+      "description": "The document “{title}” and all nested documents will be deleted along with their images. This action cannot be undone.",
+      "submit": "Delete",
+      "deleting": "Deleting…"
+    },
+    "properties": {
+      "open": "Document properties",
+      "title": "Document properties",
+      "description": "Document title, type, icon and dates.",
+      "submit": "Save",
+      "submitting": "Saving…"
+    },
+    "form": {
+      "title": "Title",
+      "titlePlaceholder": "Document title",
+      "type": "Type",
+      "icon": "Icon",
+      "iconPlaceholder": "Default: {icon}",
+      "iconHelp": "Optional. An emoji or a short symbol.",
+      "startDate": "Start date",
+      "endDate": "End date"
+    },
+    "validation": {
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "The title must be at most 200 characters.",
+      "iconTooLong": "The icon must be at most 32 characters.",
+      "startDateRequired": "Enter a start date.",
+      "endDateRequired": "Enter an end date.",
+      "dateInvalid": "The date must use YYYY-MM-DD format.",
+      "endBeforeStart": "The end date cannot be earlier than the start date."
+    },
+    "errors": {
+      "network": "Could not reach the server. Try again.",
+      "load": "Could not load documents.",
+      "generic": "Could not complete the action. Try again.",
+      "editForbidden": "You do not have permission to edit this project.",
+      "notFound": "Document not found",
+      "notFoundDescription": "The document was deleted or you do not have access to it.",
+      "loadDocument": "Could not load the document.",
+      "save": "Could not save changes. Try again.",
+      "backToProject": "Back to project",
+      "systemProtected": "Built-in sections cannot be renamed, moved or deleted.",
+      "typeNotAllowed": "This document type cannot be placed here.",
+      "datesInvalid": "Check the dates: stories and events require both dates, and the end date cannot be earlier than the start date."
+    },
+    "page": {
+      "readOnly": "Read only",
+      "status": {
+        "saving": "Saving…",
+        "saved": "Saved",
+        "error": "Save failed",
+        "retry": "Retry"
+      },
+      "addImage": "Add image",
+      "uploadingImage": "Uploading image…",
+      "editorLoading": "Loading editor…",
+      "loading": "Loading document…",
+      "editorError": "Could not load the editor.",
+      "dateRange": "{start} — {end}"
+    },
+    "image": {
+      "errors": {
+        "invalid_type": "A PNG, JPEG, WebP or GIF file is required.",
+        "too_large": "The file is larger than 5 MB.",
+        "network": "Could not reach the server. Try again.",
+        "generic": "Could not upload the image. Try again."
+      }
+    },
+    "systemSections": {
+      "PROJECT_DESCRIPTION": "Project description",
+      "ENVIRONMENT": "Environment",
+      "PLOT": "Plot"
+    },
+    "types": {
+      "NOTE": "Note",
+      "SECTION": "Section",
+      "CHARACTER": "Character",
+      "LOCATION": "Location",
+      "PLANET": "Planet",
+      "RACE": "Race",
+      "FACTION": "Faction",
+      "ITEM": "Item",
+      "EVENT": "Event",
+      "STORY": "Story",
+      "TIMELINE": "Timeline"
+    },
+    "editor": {
+      "placeholder": "Start writing…",
+      "crepe": {
+        "confirm": "Confirm",
+        "placeholder": "Start writing…",
+        "bold": "Bold",
+        "italic": "Italic",
+        "strikethrough": "Strikethrough",
+        "inlineCode": "Inline code",
+        "inlineMath": "Inline math",
+        "link": "Link",
+        "footnote": "Footnote",
+        "paragraph": "Paragraph",
+        "heading1": "Heading 1",
+        "heading2": "Heading 2",
+        "heading3": "Heading 3",
+        "heading4": "Heading 4",
+        "heading5": "Heading 5",
+        "heading6": "Heading 6",
+        "quote": "Quote",
+        "divider": "Divider",
+        "bulletList": "Bullet list",
+        "orderedList": "Ordered list",
+        "taskList": "Task list",
+        "image": "Image",
+        "table": "Table",
+        "codeBlock": "Code block",
+        "mathBlock": "Math block",
+        "diagram": "Diagram",
+        "frontmatter": "Frontmatter",
+        "slashTextGroup": "Text",
+        "slashListGroup": "Lists",
+        "slashAdvancedGroup": "Advanced",
+        "slashComponentGroup": "Components",
+        "slashText": "Text",
+        "slashBulletList": "Bullet list",
+        "slashOrderedList": "Ordered list",
+        "slashTaskList": "Task list",
+        "slashCodeBlock": "Code",
+        "slashMath": "Math",
+        "addBlock": "Add block",
+        "upload": "Upload",
+        "uploadFile": "Upload file",
+        "pasteLink": "or paste link",
+        "caption": "Write image caption",
+        "linkPlaceholder": "Paste link…",
+        "linkCopy": "Copy link",
+        "linkEdit": "Edit link",
+        "linkRemove": "Remove link",
+        "codeSearchLanguage": "Search language",
+        "codeNoResult": "No result",
+        "codeNoLanguage": "Text",
+        "codeCopy": "Copy",
+        "codeEdit": "Edit",
+        "codeHide": "Hide",
+        "codePreview": "Preview",
+        "codePreviewLoading": "Loading…",
+        "tableAddRow": "Add row",
+        "tableAddColumn": "Add column",
+        "tableDeleteRow": "Delete row",
+        "tableDeleteColumn": "Delete column",
+        "tableAlignLeft": "Align column left",
+        "tableAlignCenter": "Align column center",
+        "tableAlignRight": "Align column right"
+      }
+    },
+    "navigation": {
+      "label": "Plot navigation",
+      "previous": "Previous",
+      "next": "Next"
     }
   },
   "profile": {
