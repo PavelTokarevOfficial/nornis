@@ -5,16 +5,19 @@ import type {
   PublicUser,
   UserCredentials,
   UserRole,
+  UserSearchResult,
 } from './user.types.js';
 
 function toPublicUser(user: {
   id: number;
   email: string;
+  nickname: string;
   role: UserRole;
 }): PublicUser {
   return {
     id: user.id,
     email: user.email,
+    nickname: user.nickname,
     role: user.role,
   };
 }
@@ -42,10 +45,32 @@ export class UsersRepository {
     const user = await this.prisma.client.orm.public.User.where((u) =>
       and(u.id.eq(id), u.deletedAt.isNull()),
     )
-      .select('id', 'email', 'role')
+      .select('id', 'email', 'nickname', 'role')
       .first();
 
     return user ? toPublicUser(user) : null;
+  }
+
+  async searchByNickname(nickname: string): Promise<UserSearchResult[]> {
+    return this.prisma.client.orm.public.User.where((u) =>
+      and(u.nickname.ilike(`%${nickname}%`), u.deletedAt.isNull()),
+    )
+      .select('id', 'nickname')
+      .orderBy((u) => u.nickname.asc())
+      .limit(10)
+      .all();
+  }
+
+  async findActiveByNickname(
+    nickname: string,
+  ): Promise<UserSearchResult | null> {
+    const user = await this.prisma.client.orm.public.User.where((u) =>
+      and(u.nickname.eq(nickname), u.deletedAt.isNull()),
+    )
+      .select('id', 'nickname')
+      .first();
+
+    return user ?? null;
   }
 
   async updatePasswordHash(id: number, passwordHash: string): Promise<void> {

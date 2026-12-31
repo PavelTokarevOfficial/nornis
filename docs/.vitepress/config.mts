@@ -48,6 +48,11 @@ const ruSidebar = [
       {
         text: 'Аутентификация и учётные записи',
         link: '/specifications/auth/authentication'
+      },
+      { text: 'Проекты', link: '/specifications/projects/' },
+      {
+        text: 'Рабочие пространства проектов',
+        link: '/specifications/projects/project-workspaces'
       }
     ]
   },
@@ -108,6 +113,11 @@ const enSidebar = [
       {
         text: 'Authentication and accounts',
         link: '/en/specifications/auth/authentication'
+      },
+      { text: 'Projects', link: '/en/specifications/projects/' },
+      {
+        text: 'Project workspaces',
+        link: '/en/specifications/projects/project-workspaces'
       }
     ]
   },

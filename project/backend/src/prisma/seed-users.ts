@@ -5,6 +5,7 @@ export type SeedClient = Pick<typeof import('./db.js').db, 'orm'>;
 
 export interface SeedAccount {
   email: string;
+  nickname: string;
   password: string;
   role: UserRole;
 }
@@ -15,12 +16,26 @@ export interface SeedResult {
 }
 
 export const SEED_ACCOUNTS: readonly SeedAccount[] = [
-  { email: 'admin@gmail.com', password: 'admin', role: 'ADMIN' },
-  { email: 'user@gmail.com', password: 'user', role: 'USER' },
+  {
+    email: 'admin@gmail.com',
+    nickname: 'admin',
+    password: 'admin',
+    role: 'ADMIN',
+  },
+  {
+    email: 'user@gmail.com',
+    nickname: 'user',
+    password: 'user',
+    role: 'USER',
+  },
 ];
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+function normalizeNickname(nickname: string): string {
+  return nickname.trim().toLowerCase();
 }
 
 /**
@@ -49,6 +64,7 @@ export async function seedUsers(
     const passwordHash = await passwordHasher.hash(account.password);
     await client.orm.public.User.create({
       email,
+      nickname: normalizeNickname(account.nickname),
       passwordHash,
       role: account.role,
     });

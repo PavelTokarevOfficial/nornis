@@ -64,29 +64,28 @@
     "footer": "Nornis — a workspace for authors, screenwriters and worldbuilders."
   },
   "app": {
-    "title": "Workspace",
-    "subtitle": "The app is ready to grow: your worlds, characters and stories will live here.",
     "backToLanding": "Back to landing",
-    "sections": {
-      "worlds": {
-        "title": "Worlds",
-        "description": "Rules, lore and members. Public and private universes."
-      },
-      "characters": {
-        "title": "Characters",
-        "description": "Personality, motivation, facts and relationships within a world."
-      },
-      "stories": {
-        "title": "Stories",
-        "description": "Plots and scenes created together with the AI screenwriter."
-      }
+    "userMenu": {
+      "open": "User menu",
+      "settings": "Settings",
+      "theme": "Theme",
+      "themeLight": "Light",
+      "themeDark": "Dark",
+      "language": "Language"
     },
-    "notice": "World, character and story workspaces arrive in the next stages. The app shell runs in client-side mode."
+    "toggleSidebar": "Toggle sidebar",
+    "sidebar": {
+      "mobileTitle": "Sidebar",
+      "mobileDescription": "Displays the mobile sidebar."
+    }
   },
   "meta": {
     "landingTitle": "AI screenwriter for fictional universes",
-    "appTitle": "Workspace",
-    "loginTitle": "Sign in"
+    "appTitle": "Projects",
+    "loginTitle": "Sign in",
+    "projectTitle": "Project",
+    "projectSettingsTitle": "Project settings",
+    "projectMembersTitle": "Project members"
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -120,6 +119,114 @@
       "validation": "Check the entered details and try again.",
       "network": "Could not reach the server. Try again.",
       "generic": "Could not sign in. Try again."
+    }
+  },
+  "common": {
+    "cancel": "Cancel"
+  },
+  "projects": {
+    "loading": "Loading project…",
+    "retry": "Retry",
+    "notFound": {
+      "title": "Project not found",
+      "description": "The project was deleted or you do not have access to it.",
+      "back": "Back to projects"
+    },
+    "list": {
+      "title": "Projects",
+      "subtitle": "Select a project or create a new one.",
+      "empty": "No projects yet",
+      "emptyHint": "Create your first project to get started."
+    },
+    "visibility": {
+      "PUBLIC": "Public",
+      "PRIVATE": "Private"
+    },
+    "visibilityHints": {
+      "PUBLIC": "Available to all signed-in users",
+      "PRIVATE": "Available only to the owner and members"
+    },
+    "form": {
+      "title": "Title",
+      "titlePlaceholder": "Project title",
+      "description": "Description",
+      "descriptionPlaceholder": "A short description of the project",
+      "visibility": "Visibility",
+      "slug": "Slug",
+      "slugPlaceholder": "my-project",
+      "slugHelp": "You can edit the slug manually. After changing it, the old address stops working."
+    },
+    "create": {
+      "open": "Create project",
+      "title": "New project",
+      "description": "Fill in the basic information about the project.",
+      "submit": "Create",
+      "submitting": "Creating…"
+    },
+    "cover": {
+      "label": "Cover",
+      "help": "JPEG, PNG or WebP up to 10 MB. The cover is displayed in a 16:9 frame.",
+      "errors": {
+        "invalid_type": "A JPEG, PNG or WebP file is required.",
+        "too_large": "The file is larger than 10 MB."
+      }
+    },
+    "validation": {
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "The title must be at most 120 characters.",
+      "descriptionTooLong": "The description must be at most 2000 characters.",
+      "slugRequired": "Enter a slug.",
+      "slugTooLong": "The slug must be at most 64 characters.",
+      "slugInvalid": "Use lowercase Latin letters, digits and single hyphens between parts.",
+      "slugTaken": "This slug is already in use."
+    },
+    "errors": {
+      "network": "Could not reach the server. Try again.",
+      "validation": "Check the entered details and try again.",
+      "generic": "Could not complete the action. Try again.",
+      "load": "Could not load projects."
+    },
+    "settings": {
+      "title": "Project settings",
+      "description": "Project title, visibility, slug and cover.",
+      "save": "Save",
+      "saving": "Saving…"
+    },
+    "navigation": {
+      "settings": "Settings",
+      "members": "Members"
+    },
+    "permissions": {
+      "READ": "Read",
+      "EDIT": "Edit"
+    },
+    "members": {
+      "title": "Members",
+      "description": "Manage who has access to the project.",
+      "addTitle": "Add member",
+      "addDescription": "Find a user by nickname and choose a permission.",
+      "nickname": "Nickname",
+      "nicknamePlaceholder": "Start typing a nickname",
+      "permission": "Permission",
+      "add": "Add",
+      "adding": "Adding…",
+      "loading": "Loading members…",
+      "remove": "Remove",
+      "ownerBadge": "Owner",
+      "columns": {
+        "nickname": "Nickname",
+        "permission": "Permission",
+        "actions": "Actions"
+      },
+      "errors": {
+        "userNotFound": "No user with this nickname was found.",
+        "memberExists": "The user is already a member.",
+        "ownerCannotBeMember": "The owner already manages the project."
+      },
+      "validation": {
+        "nicknameRequired": "Enter a nickname.",
+        "nicknameTooLong": "The nickname must be at most 64 characters."
+      }
     }
   }
 }

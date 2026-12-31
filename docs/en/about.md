@@ -2,26 +2,27 @@
 
 ## Purpose
 
-Nornis is a web service for creating fictional universes for games, books and other creative works. The service gives authors a single workspace to define a world and its characters, then develop coherent plots with an AI screenwriter.
+Nornis is a web service for creating fictional universes for games, books and other creative works. A project is the workspace container where an author defines a fictional world and its characters, then develops coherent plots with an AI screenwriter.
 
 ## Audience and context
 
-The service is intended for authors, screenwriters, game designers and worldbuilders working individually or in teams. The author describes a world (genre, rules, lore), creates characters (personality, facts, features) and uses AI to build a plot.
+The service is intended for authors, screenwriters, game designers and worldbuilders working individually or in teams. Users work inside projects. A project contains the fictional world content (genre, rules, lore), characters (personality, facts, features) and AI-assisted plots.
 
 ## Goals and success criteria
 
-- Provide a single workspace for world rules, lore, characters and stories.
+- Provide a single project workspace for world rules, lore, characters and stories.
 - Generate plots that respect world rules and character traits.
 - Make AI act as a creative partner that finds contradictions and offers alternatives.
 
-The MVP success criterion: a user can sign in with a seeded account, create a world and characters, and generate and review a plot with the AI screenwriter.
+The MVP success criterion: a user can sign in with a seeded account, create and configure a project, and manage its visibility and members. World content, characters and AI plot generation are added inside the project by subsequent features.
 
 ## Key capabilities (MVP)
 
 - Public landing page with a project description (SSR/SSG) and the application itself.
-- Authentication with access and refresh tokens, seeded accounts and `ADMIN` / `USER` roles.
-- Public and private worlds; private worlds support team work via invite links.
-- World rules and lore, characters, and AI-assisted plot generation.
+- Authentication with access and refresh tokens, seeded accounts, `ADMIN` / `USER` roles and unique user nicknames.
+- Project workspaces: `/app` project cards, creation and settings with title, description, generated slug, visibility and S3 cover uploads.
+- Public and private projects; the owner manages members and stored `READ` / `EDIT` permissions.
+- Project world rules and lore, characters, and AI-assisted plot generation.
 - Russian and English interface.
 - AI provider: ProxyAPI with configurable model selection.
 
@@ -39,8 +40,10 @@ AI MUST act as a screenwriter and creative partner, not a plain text generator. 
 
 ## Out of scope for MVP
 
-- Email delivery and email invitations; invite links are used instead.
-- Public registration, password recovery and user self-service account management.
+- Email delivery and email invitations; invite links are deferred until a later feature.
+- Public registration, password recovery, self-service account management and the `/app/profile` page.
+- Server-side cover resizing, cropping, format conversion and image dimension or aspect-ratio validation.
+- Enforcing `READ` / `EDIT` project permissions; permissions are stored only.
 - Usage limits and billing.
 - Interface languages other than Russian and English.
 - Production deployment and production infrastructure beyond local Docker development.
@@ -55,7 +58,10 @@ AI MUST act as a screenwriter and creative partner, not a plain text generator. 
 ## Product decisions
 
 - AI screenwriter competencies are a core product requirement. Reason: plot quality and logic distinguish the service. Consequence: prompts and the generation pipeline require dedicated design and testing.
-- Worlds can be public or private; private worlds are shared via invite links. Reason: support both public and team scenarios. Consequence: invite link handling and access checks are required; email sending is deferred.
-- Accounts are created only by the seeder with fixed credentials in code: `admin@gmail.com` / `admin` with role `ADMIN` and `user@gmail.com` / `user` with role `USER`. Reason: authentication is needed before public registration and account management are designed, and simple seed credentials are enough for MVP development. Consequence: there is no public registration or `register` endpoint, seed credentials are not configured through environment variables, and soft-deleted accounts are never recreated by the seeder.
+- `Project` is the domain workspace container; the fictional world is project content introduced later. Reason: projects already exist as user workspaces before worldbuilding entities are designed. Consequence: all layers use `Project`, and "world" is reserved for project content.
+- Projects can be public or private. Public projects are readable by all authenticated users; private projects are readable only by the owner and members. Invite-based access is deferred. Reason: support public discovery and private teamwork with owner control first. Consequence: access checks are mandatory on every project endpoint, and invite links require a separate feature.
+- Only the project owner manages settings and members; the owner cannot be removed or demoted, and member permissions `READ` / `EDIT` are stored without enforcement yet. Reason: simple ownership model before collaborative permission rules are designed. Consequence: member UI is owner-only and permission checks remain a future change.
+- Accounts are created only by the seeder with fixed credentials and nicknames in code: `admin@gmail.com` / `admin` with nickname `admin` and role `ADMIN`, and `user@gmail.com` / `user` with nickname `user` and role `USER`. Reason: authentication and member lookup need stable accounts before public registration and account management are designed, and simple seed credentials are enough for MVP development. Consequence: there is no public registration or `register` endpoint, seed data is not configured through environment variables, soft-deleted accounts are never recreated by the seeder, and the unique nickname is used for user search and member management.
 - Roles `ADMIN` and `USER` exist from the start, but currently have identical access. Reason: role-specific capabilities will be added later without changing account data. Consequence: authorization goes through a policy that can gain role rules later.
+- Covers are uploaded as original JPEG, PNG or WebP files up to 10 MB and stored in S3 without server processing; the UI renders them in a 16:9 frame with `object-cover`. Reason: keep media handling simple and defer image processing. Consequence: display cropping happens in the browser and validation is limited to file type and size.
 - All components run in Docker. Reason: a reproducible environment. Consequence: development and checks go through Docker Compose.

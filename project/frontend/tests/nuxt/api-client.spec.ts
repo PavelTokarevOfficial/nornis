@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, createApiClient } from '@/shared/api'
-import { clearSession, getSession, setSession, type AuthSession } from '@/shared/auth'
+import { ApiError, createApiClient } from '~~/shared/api'
+import { clearSession, getSession, setSession, type AuthSession } from '~~/shared/session'
 
 const BASE_URL = 'http://api.test/api'
 const SESSION: AuthSession = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
-  user: { id: 1, email: 'user@gmail.com', role: 'USER' }
+  user: { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' }
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -70,7 +70,7 @@ describe('shared/api client', () => {
             401
           )
         }
-        return jsonResponse({ id: 1, email: 'user@gmail.com', role: 'USER' })
+        return jsonResponse({ id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' })
       }
       if (url === `${BASE_URL}/auth/refresh`) {
         return jsonResponse({ accessToken: 'access-2', refreshToken: 'refresh-2' })
@@ -84,7 +84,7 @@ describe('shared/api client', () => {
 
     const result = await api.request('/auth/me')
 
-    expect(result).toEqual({ id: 1, email: 'user@gmail.com', role: 'USER' })
+    expect(result).toEqual({ id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' })
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(getSession()).toEqual({
       ...SESSION,
@@ -118,12 +118,12 @@ describe('shared/api client', () => {
 
     const [first, second] = await Promise.all([
       api.request<{ url: string }>('/auth/me'),
-      api.request<{ url: string }>('/worlds')
+      api.request<{ url: string }>('/projects')
     ])
 
     expect(refreshCalls).toBe(1)
     expect(first.url).toBe(`${BASE_URL}/auth/me`)
-    expect(second.url).toBe(`${BASE_URL}/worlds`)
+    expect(second.url).toBe(`${BASE_URL}/projects`)
     expect(getSession()?.accessToken).toBe('access-2')
     expect(getSession()?.refreshToken).toBe('refresh-2')
   })

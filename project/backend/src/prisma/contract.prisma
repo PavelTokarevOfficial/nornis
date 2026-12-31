@@ -11,14 +11,57 @@ enum Role {
   USER = "USER"
 }
 
+enum ProjectVisibility {
+  @@type("pg/text@1")
+  PUBLIC = "PUBLIC"
+  PRIVATE = "PRIVATE"
+}
+
+enum ProjectPermission {
+  @@type("pg/text@1")
+  READ = "READ"
+  EDIT = "EDIT"
+}
+
 model User {
   id           Int       @id @default(autoincrement())
   email        String    @unique
+  nickname     String    @unique
   passwordHash String
   role         Role      @default(USER)
   deletedAt    DateTime?
   createdAt    DateTime  @default(now()) @onCreate(now())
   updatedAt    temporal.UpdatedAt
+}
+
+model Project {
+  id             Int               @id @default(autoincrement())
+  ownerId        Int
+  owner          User              @relation("ProjectOwner", fields: [ownerId], references: [id])
+  title          String
+  slug           String            @unique
+  description    String            @default("")
+  visibility     ProjectVisibility @default(PUBLIC)
+  coverImageKey  String?
+  coverImageMime String?
+  createdAt      DateTime          @default(now()) @onCreate(now())
+  updatedAt      temporal.UpdatedAt
+  members        ProjectMember[]
+
+  @@index([ownerId])
+}
+
+model ProjectMember {
+  id         Int               @id @default(autoincrement())
+  projectId  Int
+  project    Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId     Int
+  user       User              @relation("ProjectMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  permission ProjectPermission @default(READ)
+  createdAt  DateTime          @default(now()) @onCreate(now())
+
+  @@unique([projectId, userId])
+  @@index([userId])
 }
 
 model RefreshToken {

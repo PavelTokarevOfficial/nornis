@@ -18,6 +18,7 @@ interface LoginResponse extends TokenPairResponse {
   user: {
     id: number;
     email: string;
+    nickname: string;
     role: 'ADMIN' | 'USER';
   };
 }
@@ -72,17 +73,25 @@ describe('Authentication (e2e)', () => {
   ): Promise<{
     id: number;
     email: string;
+    nickname: string;
     role: 'ADMIN' | 'USER';
   }> {
     const email = `auth-e2e-${randomUUID()}@example.com`;
+    const nickname = `auth-${randomUUID()}`;
     const user = await prisma.client.orm.public.User.create({
       email,
+      nickname,
       passwordHash,
       role: options.role ?? 'USER',
       ...(options.deletedAt ? { deletedAt: options.deletedAt } : {}),
     });
     createdUserIds.push(user.id);
-    return { id: user.id, email: user.email, role: user.role };
+    return {
+      id: user.id,
+      email: user.email,
+      nickname: user.nickname,
+      role: user.role,
+    };
   }
 
   async function refreshTokenRows(userId: number) {

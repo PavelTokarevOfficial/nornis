@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, type ApiClient } from '@/shared/api'
-import { AUTH_STORAGE_KEY, clearSession, getSession, setSession } from '@/shared/auth'
-import { login, logout } from '@/features/auth'
+import { ApiError, type ApiClient } from '~~/shared/api'
+import { AUTH_STORAGE_KEY, clearSession, getSession, setSession } from '~~/shared/session'
+import { login, logout, syncCurrentUser } from '~~/features/auth'
 
 const SESSION = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
-  user: { id: 7, email: 'user@gmail.com', role: 'USER' as const }
+  user: { id: 7, email: 'user@gmail.com', nickname: 'user', role: 'USER' as const }
 }
 
 function createApiMock() {
@@ -66,6 +66,60 @@ describe('features/auth actions', () => {
       { code: 'invalid_response', status: 502 }
     )
     expect(getSession()).toBeNull()
+  })
+
+  it('syncs the cached user with /auth/me while keeping tokens intact', async () => {
+    setSession(SESSION)
+    const api = createApiMock()
+    const updatedUser = { ...SESSION.user, nickname: 'admin_name' }
+    api.request.mockResolvedValue(updatedUser)
+
+    const result = await syncCurrentUser(api)
+
+    expect(result).toEqual(updatedUser)
+    expect(api.request).toHaveBeenCalledWith('/auth/me')
+    expect(getSession()).toEqual({ ...SESSION, user: updatedUser })
+    expect(JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) ?? 'null')).toEqual({
+      ...SESSION,
+      user: updatedUser
+    })
+  })
+
+  it('does not call /auth/me without a session', async () => {
+    const api = createApiMock()
+
+    await expect(syncCurrentUser(api)).resolves.toBeNull()
+    expect(api.request).not.toHaveBeenCalled()
+  })
+
+  it('rejects a malformed /auth/me response and keeps the cached user', async () => {
+    setSession(SESSION)
+    const api = createApiMock()
+    api.request.mockResolvedValue({ id: 7, nickname: '' })
+
+    await expect(syncCurrentUser(api)).rejects.toMatchObject({
+      code: 'invalid_response',
+      status: 502
+    })
+    expect(getSession()).toEqual(SESSION)
+  })
+
+  it('does not overwrite a session replaced while /auth/me is in flight', async () => {
+    setSession(SESSION)
+    const api = createApiMock()
+    const otherSession = {
+      ...SESSION,
+      accessToken: 'access-2',
+      refreshToken: 'refresh-2',
+      user: { ...SESSION.user, id: 8, nickname: 'other' }
+    }
+    api.request.mockImplementation(async () => {
+      setSession(otherSession)
+      return { ...SESSION.user, nickname: 'admin_name' }
+    })
+
+    await expect(syncCurrentUser(api)).resolves.toBeNull()
+    expect(getSession()).toEqual(otherSession)
   })
 
   it('logs out through the API, revoking the refresh family and clearing the session', async () => {

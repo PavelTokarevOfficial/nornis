@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. Sign in at `/app/login` (English: `/en/app/login`) with a seeded account, then open `/app` (`/ru/app` and `/en/app` also work through i18n routing). The frontend session is stored in `localStorage`; see [`docs/en/specifications/auth/authentication.md`](../../docs/en/specifications/auth/authentication.md) for behavior.
+Open `http://localhost:3000`. Sign in at `/app/login` (English: `/en/app/login`) with a seeded account, then open `/app` (`/ru/app` and `/en/app` also work through i18n routing). The frontend session is stored in `localStorage`; see [`docs/en/specifications/auth/authentication.md`](../../docs/en/specifications/auth/authentication.md) for authentication behavior and [`docs/en/specifications/projects/project-workspaces.md`](../../docs/en/specifications/projects/project-workspaces.md) for project workspaces.
 
 ## Checks
 
@@ -32,10 +32,13 @@ npm run build
 
 ## Structure
 
-- `app/pages/` — Nuxt routes: landing, `/app` application shell and `/app/login`.
-- `app/features/` — FSD feature slices: `auth`, `locale-switcher` and `theme-switcher`.
-- `app/shared/` — shared API client (`api`), auth session (`auth`), UI components (`ui`) and utilities (`lib`).
+- `app/` — Nuxt shell: `app/pages/` route files, `app/layouts/`, `app/plugins/` and `app/assets/`. Route files only compose FSD page components.
+- `pages/` — FSD page slices: `landing`, `projects`, `login`, `project-detail`, `project-settings`, `project-members`.
+- `widgets/` — FSD widgets: `project-shell` for the authenticated project layout and shared project-page state.
+- `features/` — FSD feature slices: `auth`, `locale-switcher`, `theme-switcher`.
+- `entities/` — FSD entities: `project` with project API, types, cards, covers and member avatars.
+- `shared/` — shared API client (`api`), auth session (`session`), UI components (`ui`) and utilities (`lib`).
 - `i18n/locales/` — Russian and English interface messages.
 - `tests/nuxt/` — Nuxt-environment tests with Vitest and `@nuxt/test-utils`.
 - `vitest.config.ts` — Vitest configuration.
-- `steiger.config.ts` — Steiger FSD configuration adapted to Nuxt pages.
+- `steiger.config.ts` — standard Steiger FSD configuration.

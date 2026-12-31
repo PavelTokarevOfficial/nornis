@@ -8,10 +8,10 @@ import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CharactersModule } from './characters/characters.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ProjectsModule } from './projects/projects.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { StoriesModule } from './stories/stories.module.js';
 import { UsersModule } from './users/users.module.js';
-import { WorldsModule } from './worlds/worlds.module.js';
 
 @Module({
   imports: [
@@ -35,7 +35,7 @@ import { WorldsModule } from './worlds/worlds.module.js';
     HealthModule,
     UsersModule,
     AuthModule,
-    WorldsModule,
+    ProjectsModule,
     CharactersModule,
     StoriesModule,
     AiModule,
