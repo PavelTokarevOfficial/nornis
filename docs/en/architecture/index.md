@@ -12,7 +12,7 @@ The document applies to the code under `project/frontend/` and `project/backend/
 
 ```text
 /
-├── docs/               # documentation (VitePress, ru/en)
+├── docs/               # documentation (VitePress + Mermaid, ru/en)
 ├── .agents/            # AI agent instructions, rules, checklists and Skills
 ├── project/
 │   ├── frontend/       # Nuxt 4 application

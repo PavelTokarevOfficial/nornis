@@ -45,7 +45,7 @@ Testing Skills are located in `.agents/skills/`:
 - There are no obvious security issues or leaked secrets.
 - The change does not break existing scenarios.
 - Automated tests are derived from requirements, added or updated and pass; manual checks cover user scenarios.
-- Documentation is updated when behavior or architecture changed.
+- Documentation and its diagrams are updated when behavior, data, states or architecture changed.
 
 ## Review comment format
 
