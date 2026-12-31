@@ -34,7 +34,7 @@ The document applies to the code under `project/frontend/` and `project/backend/
 
 | Area | Technology |
 | --- | --- |
-| Frontend | Nuxt 4, Vue 3, TypeScript, Tailwind CSS, shadcn-vue, Pinia, VueUse, Lucide, `@nuxtjs/i18n` |
+| Frontend | Nuxt 4, Vue 3, TypeScript, Tailwind CSS, shadcn-vue, Pinia, VueUse, Lucide, `@nuxtjs/i18n`, `zod`, `vee-validate`, `@vee-validate/zod` |
 | Frontend quality | ESLint, Prettier, Steiger with `@feature-sliced/steiger-plugin` |
 | Testing | Frontend: Vitest, `@nuxt/test-utils`, `@vue/test-utils`, `happy-dom`; backend: Vitest, `@nestjs/testing`, Supertest |
 | Backend | NestJS 12, TypeScript, npm |
@@ -45,15 +45,20 @@ The document applies to the code under `project/frontend/` and `project/backend/
 
 ## Frontend architecture
 
-- Nuxt 4 `app/` remains the native application root. Routing stays in `app/pages/`, layouts in `app/layouts/`, Nuxt plugins and middleware in their standard directories.
-- Feature-Sliced Design (FSD) layers are placed inside `app/`: `pages` (thin Nuxt route files), `widgets`, `features`, `entities`, `shared`. The current implementation uses `pages`, `features` (`auth`, `locale-switcher`, `theme-switcher`) and `shared` (`api`, `auth`, `lib`, `ui`); `widgets` and `entities` are added when a feature needs them.
+- Nuxt 4 `app/` is the Nuxt application directory configured as `srcDir`: routing stays in `app/pages/`, layouts in `app/layouts/`, Nuxt plugins in `app/plugins/`, and static assets in `app/assets/`. The Nuxt shell contains no FSD slices.
+- Feature-Sliced Design (FSD) layers live at the frontend project root next to `app/`: `pages`, `widgets`, `features`, `entities`, `shared`. They are imported through the `~~/` root alias. The current implementation uses page slices (`landing`, `projects`, `login`, `project-detail`, `project-settings`, `project-members`), widget `project-shell`, features (`auth`, `locale-switcher`, `theme-switcher`), entity `project`, and `shared` (`api`, `session`, `lib`, `ui`). Because Nuxt 4 reserves root `shared/` for app-server shared code and externalizes it from the server bundle, `nuxt.config.ts` points `dir.shared` to the unused `app/shared`, leaving root `shared/` to the FSD layer.
+- Nuxt route files in `app/pages/**` are thin adapters that import and render the corresponding page component from `~~/pages/<slice>`. They MUST NOT contain state, API calls, navigation, validation, error mapping or handlers.
+- Page slices keep route-level composition in `ui`, page state and actions in `model`, and expose components through `index.ts`. Page-specific single-use dialogs, forms, schemas and composables live in their page slice; reusable multi-page actions live in `features`, and the shared project layout and project-page loading/access state live in `widgets/project-shell`.
+- UI components in page, widget, feature and entity slices MUST only compose markup and bind reusable `model` composables. They MUST NOT call API clients, run timers, map API errors, manage asynchronous business logic or perform navigation themselves. Entity models own entity behavior such as cover blob loading and previews; feature models own feature actions and form schemas; widget models own shell behavior.
 - Imports MUST flow from higher layers to lower layers only: `pages` → `widgets` → `features` → `entities` → `shared`. A lower layer MUST NOT import from a higher layer.
 - Each slice exposes a public API through `index.ts`. Other slices MUST import only from that public API.
-- The landing page uses SSR or SSG. The application routes under `/app` (and `/en/app`) use client-side rendering (`ssr: false`).
+- The landing page uses SSR or SSG. The application routes under `/app` (and `/en/app`), including `/app/login`, `/app/project/:slug`, `/app/project/:slug/settings` and `/app/project/:slug/members`, use client-side rendering (`ssr: false`).
 - Interface locales are Russian (`ru`) and English (`en`), managed by `@nuxtjs/i18n` with messages in `i18n/locales/`. Russian is the default locale.
-- Client state is managed by Pinia when stores are needed. Shared API access lives in `shared/api`; the authentication session lives in `shared/auth` as reactive module state persisted in `localStorage`.
-- UI components from shadcn-vue are source files under `app/shared/ui`; `components.json` maps the shadcn aliases to `@/shared/ui` and `@/shared/lib`.
-- Steiger works on the selected layout: `steiger.config.ts` adapts FSD checks to Nuxt file-based pages in `app/pages`, and `npm run steiger` reports no problems. Architecture checks MUST pass before merging frontend changes.
+- Client state is managed by Pinia when stores are needed. Shared API access lives in `shared/api`; the authentication session lives in `shared/session` as reactive module state persisted in `localStorage`, contains the user's `nickname` and refreshes the cached user from `/auth/me` on client startup.
+- The API client sends bearer authentication, serializes JSON and `FormData` bodies, parses structured API errors, rotates the refresh token once on `401` and exposes `request` and `requestBlob` methods. Project covers are fetched as authenticated blobs and rendered through object URLs.
+- Project forms validate with `zod` schemas through `vee-validate` and `@vee-validate/zod` and render fields with shadcn-vue `Form` components. Page and feature model segments own form schemas; `entities/project` owns the cover validation helpers and project UI.
+- UI components from shadcn-vue are source files under `shared/ui`; `components.json` maps the shadcn aliases to `~~/shared/ui` and `~~/shared/lib`.
+- Steiger enforces the standard FSD rules on the root FSD layers; `steiger.config.ts` ignores the Nuxt `app/` directory and tooling files. `npm run steiger` reports no problems. Architecture checks MUST pass before merging frontend changes.
 - Frontend tests use Vitest with `@nuxt/test-utils`, `@vue/test-utils` and `happy-dom`. Nuxt tests live in `tests/nuxt/` and run with `npm test`; `vitest.config.ts` configures the Nuxt test environment.
 - Visual rules, shadcn-vue component workflow and light/dark theme conventions are defined in [UI style](./ui-style).
 
@@ -63,34 +68,35 @@ The backend is a NestJS 12 modular monolith. Modules are split by domain:
 
 | Module | Responsibility |
 | --- | --- |
-| `auth`, `users` | Login, JWT access and refresh tokens, authorization policy, user accounts |
-| `worlds` | Worlds, rules and lore, visibility, members, invite links |
-| `characters` | Characters linked to worlds: personality, facts, features |
-| `stories` | Stories and plots linked to worlds and characters |
-| `ai` | AI provider abstraction, ProxyAPI adapter, system prompts, generation orchestration |
-| `storage` | S3-compatible file storage |
+| `auth`, `users` | Login, JWT access and refresh tokens, authorization policy, user accounts, unique nicknames and nickname search |
+| `projects` | Project workspaces, slug generation, visibility, S3 cover uploads and owner-managed members |
+| `characters` | Characters linked to projects: personality, facts, features (future feature) |
+| `stories` | Stories and plots linked to projects and characters (future feature) |
+| `ai` | AI provider abstraction, ProxyAPI adapter, system prompts, generation orchestration (future feature) |
+| `storage` | S3-compatible storage client, bucket initialization and object operations |
 | `prisma` | Prisma client lifecycle and database access |
 | `health` | Liveness and readiness endpoints |
 | `config` | Validated environment configuration |
 
-- Domain modules live in `src/<module>/`. `auth` and `users` currently contain implemented authentication logic; the other feature modules contain shells without feature logic. Feature work adds controllers, services, DTOs and tests per module.
+- Domain modules live in `src/<module>/`. The `auth`, `users`, `projects` and `storage` modules contain implemented logic; `characters`, `stories` and `ai` remain shells. Feature work adds controllers, services, DTOs and tests per module.
 - Backend tests use Vitest: unit tests in `src/**/*.spec.ts`, e2e tests in `test/**/*.e2e-spec.ts` with `@nestjs/testing` and Supertest.
 - Modules MUST interact through public services and MUST NOT reach into another module's internals.
-- Controllers MUST be thin and delegate logic to services.
-- The API is REST over JSON under the `/api` prefix. `ValidationPipe` is enabled globally with `whitelist`, `forbidNonWhitelisted` and `transform`. A global `ApiExceptionFilter` normalizes errors to `{ statusCode, errorCode, message, details? }`, logs `5xx` errors and hides unexpected exception details. DTO validation is added with feature endpoints.
-- Environment variables are validated at startup by `@nestjs/config` with a Zod schema in `src/config/env.ts`. `CORS_ORIGIN` controls allowed frontend origins. `JWT_SECRET` must be at least 32 bytes. Seed account credentials are fixed in `src/prisma/seed-users.ts` and are not read from the environment.
+- Controllers MUST be thin and delegate logic to services. `UsersRepository` is exported by `UsersModule` for user lookup from `ProjectsModule`.
+- The API is REST under the `/api` prefix. `ValidationPipe` is enabled globally with `whitelist`, `forbidNonWhitelisted` and `transform`. A global `ApiExceptionFilter` normalizes errors to `{ statusCode, errorCode, message, details? }`, logs `5xx` errors and hides unexpected exception details. Project create and update accept JSON or `multipart/form-data` with a single `cover` file upload.
+- Environment variables are validated at startup by `@nestjs/config` with a Zod schema in `src/config/env.ts`. `CORS_ORIGIN` controls allowed frontend origins. `JWT_SECRET` must be at least 32 bytes. Seed account credentials and nicknames are fixed in `src/prisma/seed-users.ts` and are not read from the environment. Storage uses `S3_ENDPOINT`, `S3_REGION`, optional `S3_ACCESS_KEY` / `S3_SECRET_KEY` and `S3_BUCKET` (default `nornis`).
 - Health endpoints: `GET /api/health` is liveness and `GET /api/health/ready` checks database connectivity and returns `503` when the database is unavailable.
-- Prisma 8 uses the PostgreSQL driver adapter. The contract is `src/prisma/contract.prisma` with emitted `contract.json` and `contract.d.ts` committed to git; `prisma.config.ts` configures the CLI. The current contract defines `Role`, `User` and `RefreshToken`; `migrations/snapshots/` and `migrations/app/refs/db.json` track applied contract snapshots. `prisma` owns the client (`db.ts`), connection lifecycle, idempotent user seeding in `src/prisma/seed.ts` (`npm run db:seed`) and `migrations/`.
+- Prisma 8 uses the PostgreSQL driver adapter. The contract is `src/prisma/contract.prisma` with emitted `contract.json` and `contract.d.ts` committed to git; `prisma.config.ts` configures the CLI. The contract defines enums `Role`, `ProjectVisibility` and `ProjectPermission`, and models `User`, `Project`, `ProjectMember` and `RefreshToken`; `migrations/snapshots/` and `migrations/app/refs/db.json` track applied contract snapshots. The projects migration adds project tables and backfills `User.nickname` from the lowercase email local part with a numeric suffix on collisions. `prisma` owns the client (`db.ts`), connection lifecycle, idempotent user seeding in `src/prisma/seed.ts` (`npm run db:seed`) and `migrations/`.
 
 ## Data model
 
 The high-level domain entities are:
 
-- `User` — account owner and team member; has an email, password hash, `ADMIN` or `USER` role, timestamps and nullable `deletedAt` for soft deletion.
+- `User` — account owner and team member; has an email, unique `nickname`, password hash, `ADMIN` or `USER` role, timestamps and nullable `deletedAt` for soft deletion.
 - `RefreshToken` — a hashed refresh token with rotation family metadata, expiry, usage and revocation flags.
-- `World` — a fictional universe owned by a user; has visibility (`public` or `private`), rules, lore, members and invite links.
-- `Character` — belongs to a world; stores personality, facts and features.
-- `Story` — belongs to a world and references characters; stores generated plots and related content.
+- `Project` — the workspace container owned by a user; has a title, unique `slug`, description, `PUBLIC` or `PRIVATE` visibility, optional S3 cover key and MIME type, timestamps and members. World content, characters and stories belong inside a project.
+- `ProjectMember` — membership of a user in a project with stored `READ` or `EDIT` permission; unique per project and user.
+- `Character` — planned project content; will belong to a project and store personality, facts and features.
+- `Story` — planned project content; will belong to a project and reference characters, storing generated plots and related content.
 
 Exact fields, constraints and relationships are defined in feature specifications.
 
@@ -100,13 +106,13 @@ Exact fields, constraints and relationships are defined in feature specification
 - The backend uses first-party `@nestjs/authentication` and `@nestjs/authorization`. Access tokens are 15-minute JWTs; refresh tokens live 30 days, rotate on refresh and are stored in PostgreSQL with reuse detection and family revocation. Bearer validation loads the active database user on every request, so role changes and soft deletion take effect immediately; roles are not stored in token claims.
 - Roles `ADMIN` and `USER` exist and currently have identical access through `UserPolicy`. Role-specific rules are deferred.
 - Soft deletion uses `User.deletedAt`; no account deletion endpoints or UI exist yet.
-- Worlds are public or private. Public worlds are readable by any authenticated user. Private worlds are available only to the owner, members and users who accept an invite link.
-- Invite links use unique tokens. Email delivery is out of scope for MVP.
+- Project behavior and contracts are defined in [Project workspaces](../specifications/projects/project-workspaces). Public projects are readable by any authenticated user; private projects are available only to the owner and members. Inaccessible private projects return `project_not_found`. Only the owner can update projects and manage members. `READ` / `EDIT` permissions are stored but not enforced yet.
+- Invite links and email invitations are deferred.
 
 ## Integrations
 
 - **ProxyAPI**: OpenAI-compatible API at `https://api.proxyapi.ru/v1`. The backend calls `/chat/completions` through the `AiProvider` abstraction. The API key, base URL and default model are configured through environment variables. The model can be overridden to compare models.
-- **S3-compatible storage**: accessed through the `storage` module using environment configuration. Locally the Compose service named `minio` runs the `pgsty/silo` image, a maintained MinIO-compatible S3 server, because upstream MinIO community images are no longer published; S3 endpoints, credentials and bucket configuration stay MinIO-compatible.
+- **S3-compatible storage**: accessed through `storage` using `@aws-sdk/client-s3`. `StorageService` ensures the configured bucket exists with `HeadBucket` / `CreateBucket` and provides upload, download and delete operations. Project covers are stored as original bytes under `projects/<uuid>/cover.<ext>` and served through the authenticated project cover endpoint. Locally the Compose service named `minio` runs the `pgsty/silo` image, a maintained MinIO-compatible S3 server, because upstream MinIO community images are no longer published; S3 endpoints, credentials and bucket configuration stay MinIO-compatible.
 - **PostgreSQL 18**: accessed through Prisma 8.
 
 ## Infrastructure

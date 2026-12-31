@@ -33,6 +33,7 @@ VitePress automatically builds routes for nested files: `docs/ru/specifications/
 ## Groups
 
 - [Authentication](./auth/) — accounts, sign-in, token refresh, sign-out and route protection.
+- [Projects](./projects/) — project workspaces, visibility, covers and members.
 
 ## Specification statuses
 

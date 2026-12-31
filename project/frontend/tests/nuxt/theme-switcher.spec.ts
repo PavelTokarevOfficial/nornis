@@ -1,7 +1,7 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
-import { ThemeSwitcher } from '~/features/theme-switcher'
+import { ThemeSwitcher } from '~~/features/theme-switcher'
 
 describe('ThemeSwitcher', () => {
   beforeEach(() => {

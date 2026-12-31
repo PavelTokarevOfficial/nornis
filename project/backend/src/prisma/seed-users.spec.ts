@@ -11,8 +11,18 @@ describe('seedUsers', () => {
 
   it('defines the fixed development accounts in code', () => {
     expect(SEED_ACCOUNTS).toEqual([
-      { email: 'admin@gmail.com', password: 'admin', role: 'ADMIN' },
-      { email: 'user@gmail.com', password: 'user', role: 'USER' },
+      {
+        email: 'admin@gmail.com',
+        nickname: 'admin',
+        password: 'admin',
+        role: 'ADMIN',
+      },
+      {
+        email: 'user@gmail.com',
+        nickname: 'user',
+        password: 'user',
+        role: 'USER',
+      },
     ]);
   });
 
@@ -20,6 +30,10 @@ describe('seedUsers', () => {
     const email = `seed-test-${randomUUID()}@example.com`;
     emails.push(email);
     return email;
+  }
+
+  function uniqueNickname(): string {
+    return `seed-${randomUUID()}`;
   }
 
   afterAll(async () => {
@@ -38,9 +52,21 @@ describe('seedUsers', () => {
   it('creates missing accounts with normalized email, role and verifiable password once', async () => {
     const adminEmail = uniqueEmail().toUpperCase();
     const userEmail = uniqueEmail();
+    const adminNickname = `  ${uniqueNickname().toUpperCase()}  `;
+    const userNickname = uniqueNickname();
     const accounts = [
-      { email: adminEmail, password: 'admin', role: 'ADMIN' as const },
-      { email: userEmail, password: 'user', role: 'USER' as const },
+      {
+        email: adminEmail,
+        nickname: adminNickname,
+        password: 'admin',
+        role: 'ADMIN' as const,
+      },
+      {
+        email: userEmail,
+        nickname: userNickname,
+        password: 'user',
+        role: 'USER' as const,
+      },
     ];
 
     const hashSpy = vi.spyOn(passwordHasher, 'hash');
@@ -60,6 +86,8 @@ describe('seedUsers', () => {
     createdIds.push(admin!.id, user!.id);
     expect(admin!.role).toBe('ADMIN');
     expect(user!.role).toBe('USER');
+    expect(admin!.nickname).toBe(adminNickname.trim().toLowerCase());
+    expect(user!.nickname).toBe(userNickname);
     expect(admin!.deletedAt).toBeNull();
     expect(user!.deletedAt).toBeNull();
     expect(admin!.passwordHash).not.toBe('admin');
@@ -88,9 +116,11 @@ describe('seedUsers', () => {
 
   it('never modifies or resurrects a soft-deleted account', async () => {
     const email = uniqueEmail();
+    const nickname = uniqueNickname();
     const deletedAt = new Date('2025-01-02T03:04:05.000Z');
     const existing = await db.orm.public.User.create({
       email,
+      nickname,
       passwordHash: 'sentinel-password-hash',
       role: 'ADMIN',
       deletedAt,
@@ -99,7 +129,14 @@ describe('seedUsers', () => {
 
     const result = await seedUsers(
       db,
-      [{ email, password: 'new-password', role: 'USER' }],
+      [
+        {
+          email,
+          nickname,
+          password: 'new-password',
+          role: 'USER',
+        },
+      ],
       passwordHasher,
     );
     expect(result).toEqual({ created: [], skipped: [email] });
@@ -109,5 +146,6 @@ describe('seedUsers', () => {
     expect(row!.deletedAt?.getTime()).toBe(deletedAt.getTime());
     expect(row!.passwordHash).toBe('sentinel-password-hash');
     expect(row!.role).toBe('ADMIN');
+    expect(row!.nickname).toBe(nickname);
   });
 });

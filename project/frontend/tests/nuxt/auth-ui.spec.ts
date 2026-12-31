@@ -2,15 +2,15 @@ import { flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import LoginForm from '~/features/auth/ui/LoginForm.vue'
+import { LoginForm } from '~~/features/auth'
 import LoginPage from '~/pages/app/login.vue'
 import AppPage from '~/pages/app/index.vue'
-import { AUTH_STORAGE_KEY, clearSession, getSession, setSession } from '@/shared/auth'
+import { AUTH_STORAGE_KEY, clearSession, getSession, setSession } from '~~/shared/session'
 
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
 mockNuxtImport('navigateTo', () => navigateToMock)
 
-const user = { id: 1, email: 'user@gmail.com', role: 'USER' as const }
+const user = { id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER' as const }
 const session = {
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
@@ -196,43 +196,94 @@ describe('auth UI', () => {
 
     expect(navigateToMock).toHaveBeenCalledWith('/app/login', { replace: true })
     expect(wrapper.text()).toBe('')
+    wrapper.unmount()
   })
 
-  it('shows the signed-in user, role and logout, then redirects after logout', async () => {
-    setSession(session)
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 204 })
-    )
+  it('renders the projects page topbar, project cards and signs out from the avatar menu', async () => {
+    const projects = [
+      {
+        id: 10,
+        slug: 'moy-proekt',
+        title: 'Мой проект',
+        description: 'Описание проекта',
+        visibility: 'PRIVATE',
+        owner: { id: 1, nickname: 'user' },
+        members: [{ userId: 2, nickname: 'member', permission: 'READ' }],
+        coverUrl: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      }
+    ]
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (
+        url === 'http://localhost:3001/api/projects' &&
+        (!init?.method || init.method === 'GET')
+      ) {
+        return jsonResponse(projects)
+      }
+      if (url === 'http://localhost:3001/api/auth/logout') {
+        return new Response(null, { status: 204 })
+      }
+      throw new Error(`Unexpected request: ${url}`)
+    })
     vi.stubGlobal('fetch', fetchMock)
+    setSession(session)
     const wrapper = await mountSuspended(AppPage)
+    await flushPromises()
 
-    expect(wrapper.text()).toContain('user@gmail.com')
-    expect(wrapper.text()).toContain('Пользователь')
-    expect(wrapper.text()).toContain('Вы вошли как')
+    expect(wrapper.text()).toContain('Проекты')
+    expect(wrapper.text()).toContain('Мой проект')
+    expect(wrapper.text()).toContain('Описание проекта')
+    expect(wrapper.text()).toContain('Приватный')
+    expect(wrapper.text()).toContain('Создать проект')
+    expect(wrapper.text()).not.toContain('На главную')
     expect(wrapper.find('header').exists()).toBe(false)
-    expect(wrapper.find('a[href="/"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/app"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/app/project/moy-proekt"]').exists()).toBe(true)
 
-    const logoutButton = wrapper.findAll('button').find((button) => button.text().includes('Выйти'))
-    expect(logoutButton).toBeDefined()
-    await logoutButton!.trigger('click')
+    const trigger = wrapper.get('button[aria-label="Меню пользователя"]')
+    expect(trigger.get('[data-slot="avatar"]').attributes('data-size')).toBe('lg')
+    await trigger.trigger('pointerdown', { button: 0, ctrlKey: false })
+    await trigger.trigger('click')
+    await nextTick()
+    await flushPromises()
+
+    const items = Array.from(
+      document.body.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]')
+    )
+    const settings = items.find((item) => item.textContent?.includes('Настройки'))
+    expect(settings?.getAttribute('data-disabled')).not.toBeNull()
+    const logoutItem = items.find((item) => item.textContent?.includes('Выйти'))
+    expect(logoutItem).toBeDefined()
+
+    logoutItem!.click()
     await flushPromises()
 
     expect(fetchMock).toHaveBeenCalledWith(
       'http://localhost:3001/api/auth/logout',
       expect.objectContaining({ method: 'POST' })
     )
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
+    const logoutCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/auth/logout'))
+    const init = logoutCall?.[1] as RequestInit
     expect(JSON.parse(String(init.body))).toEqual({ refreshToken: 'refresh-1' })
     expect(getSession()).toBeNull()
     expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull()
     expect(navigateToMock).toHaveBeenCalledWith('/app/login', { replace: true })
+    wrapper.unmount()
   })
 
-  it('shows the admin role label', async () => {
-    setSession({ ...session, user: { ...user, id: 2, email: 'admin@gmail.com', role: 'ADMIN' } })
+  it('shows the empty projects state', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse([]))
+    )
+    setSession(session)
     const wrapper = await mountSuspended(AppPage)
+    await flushPromises()
 
-    expect(wrapper.text()).toContain('admin@gmail.com')
-    expect(wrapper.text()).toContain('Администратор')
+    expect(wrapper.text()).toContain('Пока нет проектов')
+    expect(wrapper.text()).toContain('Создать проект')
+    wrapper.unmount()
   })
 })

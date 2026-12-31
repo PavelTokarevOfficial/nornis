@@ -4,17 +4,18 @@ Status: Implemented
 
 ## Problem and goal
 
-The application needs authenticated access and a way to identify users before worlds, characters and stories are implemented. The feature provides seed-only accounts, sign-in, token refresh with rotation, sign-out and protection of application routes.
+The application needs authenticated access and a way to identify users before projects and their content are implemented. The feature provides seed-only accounts, sign-in, token refresh with rotation, sign-out and protection of application routes.
 
 ## Scope
 
-The feature applies to backend `auth`, `users` and `prisma` modules, frontend `shared/auth`, `shared/api`, `features/auth` and `/app` pages, the seed command and local Compose startup.
+The feature applies to backend `auth`, `users` and `prisma` modules, frontend `shared/session`, `shared/api`, `features/auth`, page slice `login` and the login route, the seed command and local Compose startup. Project workspaces and authenticated application navigation are described in [Project workspaces](../projects/project-workspaces).
 
 Public registration, password recovery, profile editing, account deletion endpoints and role-specific behavior are out of scope.
 
 ## Requirements
 
 - Accounts MUST be created only by the seeder. Public registration and a `register` endpoint or UI MUST NOT exist.
+- Every user MUST have a unique required nickname. `PublicUser` in login and `/api/auth/me` responses MUST include it. Nicknames identify users in project member search.
 - Every user MUST have a role: `ADMIN` or `USER`. `ADMIN` and `USER` currently have identical access; role-specific rules are deferred.
 - The access token MUST be a JWT with a 15-minute lifetime. The login and refresh responses MUST include `expiresIn: 900`.
 - The refresh token MUST have a 30-day lifetime and rotate on every successful refresh. Each login starts a token family whose absolute lifetime is 30 days.
@@ -22,27 +23,29 @@ Public registration, password recovery, profile editing, account deletion endpoi
 - Soft deletion MUST use the nullable `User.deletedAt` field. Soft-deleted users MUST NOT sign in or pass token validation. This feature MUST NOT expose deletion endpoints or UI.
 - Failed sign-in for an unknown email, a wrong password and a soft-deleted user MUST return the same `401` response.
 - API errors MUST use one structured response shape and MUST NOT expose secrets, password hashes or internal exception details.
-- The seeder MUST create `admin@gmail.com` (`ADMIN`) with password `admin` and `user@gmail.com` (`USER`) with password `user`. The seed credentials MUST be defined in code and MUST NOT be read from environment variables.
-- Re-running the seeder MUST NOT modify existing accounts, including soft-deleted accounts; it MUST NOT clear `deletedAt`.
+- The seeder MUST create `admin@gmail.com` (`ADMIN`, nickname `admin`) with password `admin` and `user@gmail.com` (`USER`, nickname `user`) with password `user`. The seed credentials and nicknames MUST be defined in code and MUST NOT be read from environment variables.
+- Re-running the seeder MUST NOT modify existing accounts, including soft-deleted accounts; it MUST NOT clear `deletedAt` or change nicknames.
+- Migration MUST backfill nicknames for existing users before enforcing non-null and uniqueness. The backfill uses the lowercased email local part and appends `-1`, `-2`, ... suffixes for duplicate local parts in ascending `id` order.
 - The `JWT_SECRET` environment variable MUST be at least 32 bytes and is validated at startup.
-- The frontend MUST provide localized Russian and English sign-in and sign-out, show loading and error states, protect `/app`, and display the signed-in email and role. Role MUST NOT change available actions yet.
-- The login and application pages MUST NOT have a header and MUST provide a back-to-home control; the login form is temporarily prefilled with the development admin credentials `admin@gmail.com` / `admin` during development.
+- The frontend MUST provide localized Russian and English sign-in and sign-out, show loading and error states, protect `/app` routes, and keep the signed-in user's `nickname` in the session. Role MUST NOT change available actions yet.
+- The login page MUST NOT have a header and MUST provide a back-to-landing control. The login form is temporarily prefilled with the development admin credentials `admin@gmail.com` / `admin` during development. Authenticated `/app` and project routes and their navigation are defined in [Project workspaces](../projects/project-workspaces).
 - The frontend session MUST persist in `localStorage` under the `nornis-auth` key. Moving tokens to `httpOnly` cookies is deferred; the XSS risk is accepted for the current stage.
+- On client startup with a stored session, the frontend MUST call `GET /api/auth/me` and update the cached user (`id`, `email`, `nickname`, `role`) while keeping the tokens. Network failures MUST keep the cached session; rejected authentication follows the API client session-clearing rules.
 - On `401` from a protected API call, the frontend MUST rotate the refresh token once, retry the original request once and share one refresh request between concurrent calls. If refresh is rejected, the frontend MUST clear the local session.
 
 ## User scenarios
 
 ### Sign in
 
-1. Open `/app/login` or `/en/app/login`. The page has no header and shows a back-to-home button; the form is temporarily prefilled with `admin@gmail.com` / `admin`.
+1. Open `/app/login` or `/en/app/login`. The page has no header and shows a back-to-landing control; the form is temporarily prefilled with `admin@gmail.com` / `admin`.
 2. Enter the email and password of a seeded account.
 3. Submit the form. The submit button is disabled and shows a loading label while the request is in progress.
 4. On success, store the session and navigate to the localized `/app` or `/en/app` page.
-5. The application page shows the user email, the localized role and a sign-out button.
+5. The browser opens the `/app` projects page. The user menu shows the signed-in nickname and email and provides sign-out.
 
 ### Protected application page
 
-- A visitor with a stored session can open `/app` or `/en/app`.
+- A visitor with a stored session can open `/app`, nested project routes or their `/en/app` counterparts.
 - A visitor without a session is redirected to `/app/login` or `/en/app/login`.
 - An authenticated visitor opening the login page is redirected to `/app` or `/en/app`.
 
@@ -55,7 +58,7 @@ Public registration, password recovery, profile editing, account deletion endpoi
 
 ### Sign out
 
-1. Select the sign-out button on `/app`.
+1. Select sign-out in the user menu on `/app` or in a project sidebar.
 2. The frontend sends the current refresh token to `POST /api/auth/logout`.
 3. The local session is cleared and the visitor is redirected to the localized login page even if the logout request fails.
 
@@ -70,9 +73,10 @@ Public registration, password recovery, profile editing, account deletion endpoi
 ### Seeding
 
 - Compose runs `npm run db:seed` after `npm run db:update`.
-- The seeder defines both accounts with fixed credentials in code: `admin@gmail.com` / `admin` with role `ADMIN` and `user@gmail.com` / `user` with role `USER`.
+- The seeder defines both accounts with fixed credentials and nicknames in code: `admin@gmail.com` / `admin` with nickname `admin` and role `ADMIN`, and `user@gmail.com` / `user` with nickname `user` and role `USER`.
 - The first run creates both accounts and logs created emails.
-- Subsequent runs skip existing accounts, including soft-deleted ones, and preserve their password, role and `deletedAt`.
+- Subsequent runs skip existing accounts, including soft-deleted ones, and preserve their password, role, nickname and `deletedAt`.
+- The nickname migration backfills existing users before adding the non-null unique constraint: the nickname is the lowercased email local part, and duplicate local parts receive `-1`, `-2`, ... suffixes in ascending `id` order.
 
 ## Business logic
 
@@ -84,8 +88,8 @@ Public registration, password recovery, profile editing, account deletion endpoi
 - Logout revokes the token family of the presented refresh token and affects no other families of the same user. Logout with an unknown or malformed refresh token succeeds as a `204` no-op.
 - Refresh validates that the token owner is still an active user. A soft-deleted user cannot refresh tokens.
 - The `UserPolicy.access` authorization policy allows both `ADMIN` and `USER` and denies unauthenticated users. Both roles currently have the same capabilities through this policy.
-- The seeder checks each seeded email before creating an account. Accounts and passwords are fixed constants in code; no seed credential environment variables are read. Existing rows are skipped without updating fields or storage of `deletedAt`. Password hashing happens only for accounts that are created.
-- On the frontend, the session contains `accessToken`, `refreshToken` and `{ id, email, role }`. Stored session data is validated before use; malformed stored data is removed.
+- The seeder checks each seeded email before creating an account. Accounts, nicknames and passwords are fixed constants in code; no seed credential environment variables are read. Existing rows are skipped without updating fields, including nickname and `deletedAt`. Password hashing happens only for accounts that are created.
+- On the frontend, the session contains `accessToken`, `refreshToken` and `{ id, email, nickname, role }`. Stored session data is validated before use; malformed stored data is removed. On client startup, a stored session refreshes its cached user from `/api/auth/me` without replacing the token pair, so database changes to nickname, email or role are reflected after reload.
 - The frontend API client adds `Authorization: Bearer <accessToken>` when a session exists, serializes JSON bodies, parses structured API errors, returns `undefined` for `204` responses and wraps network failures as `network_error`. It does not automatically retry login or refresh requests.
 
 ## API contracts
@@ -144,6 +148,7 @@ Protected endpoints MUST include a `WWW-Authenticate: Bearer` challenge when aut
 | --- | --- | --- |
 | `id` | integer | Primary key, auto-incremented |
 | `email` | string | Unique, stored lowercase; soft-deleted rows keep the unique value |
+| `nickname` | string | Unique and required; stored as text and used for member search and display |
 | `passwordHash` | string | Password hash; never returned by the API |
 | `role` | enum | `ADMIN` or `USER`, default `USER` |
 | `deletedAt` | timestamp or `null` | Soft-deletion marker; `null` means active |
@@ -155,6 +160,7 @@ Protected endpoints MUST include a `WWW-Authenticate: Bearer` challenge when aut
 {
   "id": 1,
   "email": "user@gmail.com",
+  "nickname": "user",
   "role": "USER"
 }
 ```
@@ -193,6 +199,7 @@ Protected endpoints MUST include a `WWW-Authenticate: Bearer` challenge when aut
   "user": {
     "id": 1,
     "email": "user@gmail.com",
+    "nickname": "user",
     "role": "USER"
   }
 }
@@ -200,12 +207,13 @@ Protected endpoints MUST include a `WWW-Authenticate: Bearer` challenge when aut
 
 ## Acceptance criteria
 
-- Login for an active account returns tokens, `expiresIn: 900` and `PublicUser` without password data. Wrong password, unknown email and soft-deleted user return the same `401` body with `invalid_credentials`.
+- Login for an active account returns tokens, `expiresIn: 900` and `PublicUser` with `nickname` and without password data. Wrong password, unknown email and soft-deleted user return the same `401` body with `invalid_credentials`.
 - `GET /api/auth/me` returns the active user, rejects missing or invalid bearer tokens with a Bearer challenge, and reflects role changes and soft deletion immediately.
 - Refresh rotates tokens, makes the previous refresh token unusable, revokes the family on reuse and rejects refresh for soft-deleted users.
 - Logout revokes only the presented token family and returns `204` for valid, unknown and malformed tokens.
 - Invalid requests return `validation_failed` with field details; unexpected failures return a generic `internal_error` without secrets.
-- `npm run db:seed` creates missing seed accounts, skips existing and soft-deleted accounts, and preserves all existing fields on repeated runs. Compose runs the seeder after applying the contract.
-- The frontend login page has no header, shows a back-to-home control and a form temporarily prefilled with the development admin credentials, validates input, shows loading and localized errors, stores the session and redirects to `/app`. Protected `/app` has no header, shows a back-to-home control, redirects unauthenticated visitors to login and displays email, localized role and sign-out for authenticated users.
-- Frontend API calls attach bearer auth, rotate once on `401` with concurrent requests sharing one refresh, retry the original request once and clear the session when refresh is rejected. Sign-out clears the local session even when the server request fails.
+- The nickname migration backfills existing user nicknames deterministically and enforces non-null uniqueness.
+- `npm run db:seed` creates missing seed accounts with fixed nicknames, skips existing and soft-deleted accounts, and preserves all existing fields on repeated runs. Compose runs the seeder after applying the contract.
+- The frontend login page has no header, shows a back-to-landing control and a form temporarily prefilled with the development admin credentials, validates input, shows loading and localized errors, stores the session with nickname and redirects to `/app`. Protected `/app` and project routes redirect unauthenticated visitors to login; user menus expose nickname, email and sign-out.
+- Frontend API calls attach bearer auth, rotate once on `401` with concurrent requests sharing one refresh, retry the original request once and clear the session when refresh is rejected. Sign-out clears the local session even when the server request fails. On client startup with a stored session, the frontend fetches `/api/auth/me` and updates the cached nickname, email and role while keeping tokens intact.
 - Automated backend and frontend tests cover these requirements and pass.

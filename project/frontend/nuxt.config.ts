@@ -2,10 +2,23 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
+  srcDir: './app',
+  dir: {
+    // Nuxt 4 reserves the root `shared/` directory for app-server shared code
+    // and externalizes it from the server bundle. Nornis uses root `shared/`
+    // as the FSD layer, so point Nuxt's native shared directory elsewhere.
+    shared: 'app/shared'
+  },
   modules: ['@nuxtjs/i18n', '@pinia/nuxt', '@vueuse/nuxt/module', '@nuxt/eslint'],
   css: ['~/assets/css/main.css'],
   vite: {
-    plugins: [tailwindcss()]
+    plugins: [tailwindcss()],
+    server: {
+      watch: {
+        usePolling: true,
+        interval: 300
+      }
+    }
   },
   runtimeConfig: {
     public: {

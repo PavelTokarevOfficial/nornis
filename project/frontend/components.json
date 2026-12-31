@@ -14,11 +14,11 @@
   "rtl": false,
   "pointer": false,
   "aliases": {
-    "components": "@/shared/ui",
-    "utils": "@/shared/lib/utils",
-    "ui": "@/shared/ui",
-    "lib": "@/shared/lib",
-    "composables": "@/shared/composables"
+    "components": "~~/shared/ui",
+    "utils": "~~/shared/lib/utils",
+    "ui": "~~/shared/ui",
+    "lib": "~~/shared/lib",
+    "composables": "~~/shared/composables"
   },
   "registries": {}
 }

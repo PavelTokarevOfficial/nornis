@@ -55,13 +55,13 @@ describe('ApiExceptionFilter', () => {
 
   it('keeps an HttpException message and derives a stable error code', () => {
     const { host, status, json } = createHost();
-    filter.catch(new NotFoundException('World not found'), host);
+    filter.catch(new NotFoundException('Project not found'), host);
 
     expect(status).toHaveBeenCalledWith(404);
     expect(json).toHaveBeenCalledWith({
       statusCode: 404,
       errorCode: 'not_found',
-      message: 'World not found',
+      message: 'Project not found',
     });
   });
 
