@@ -27,6 +27,7 @@ import {
   isSystemDocument,
   isValidDateOnly,
   listDocuments,
+  moveDocument,
   updateDocument,
   uploadDocumentImage,
   validateDocumentImageFile,
@@ -120,6 +121,54 @@ function setNativeValue(element: HTMLInputElement, value: string): void {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
   setter?.call(element, value)
   element.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+function createDataTransfer(): {
+  effectAllowed: string
+  dropEffect: string
+  setData: (format: string, value: string) => void
+  getData: (format: string) => string
+} {
+  const data = new Map<string, string>()
+  return {
+    effectAllowed: '',
+    dropEffect: '',
+    setData: (format, value) => {
+      data.set(format, value)
+    },
+    getData: (format) => data.get(format) ?? ''
+  }
+}
+
+function dispatchDrag(
+  target: Element,
+  type: string,
+  options: {
+    clientY?: number
+    dataTransfer?: ReturnType<typeof createDataTransfer>
+  } = {}
+): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clientY', { value: options.clientY ?? 0 })
+  Object.defineProperty(event, 'dataTransfer', {
+    value: options.dataTransfer ?? createDataTransfer()
+  })
+  target.dispatchEvent(event)
+  return event
+}
+
+function setRowHeight(element: Element, height = 32): void {
+  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: 200,
+    bottom: height,
+    width: 200,
+    height,
+    toJSON: () => ({})
+  } as DOMRect)
 }
 
 function cleanupOverlays(): void {
@@ -240,9 +289,7 @@ describe('document domain', () => {
     const system = makeSummary(8, null, 0, 'Описание проекта', 'SECTION', 'PROJECT_DESCRIPTION')
     expect(isSystemDocument(system)).toBe(true)
     expect(isSystemDocument(makeSummary(9, 8, 0, 'Татуин', 'PLANET'))).toBe(false)
-    expect(getDocumentDisplayTitle(system, t)).toBe(
-      'documents.systemSections.PROJECT_DESCRIPTION'
-    )
+    expect(getDocumentDisplayTitle(system, t)).toBe('documents.systemSections.PROJECT_DESCRIPTION')
     expect(getDocumentDisplayTitle(makeSummary(9, 8, 0, 'Татуин', 'PLANET'), t)).toBe('Татуин')
   })
 
@@ -300,9 +347,9 @@ describe('document domain', () => {
         makeSummary(32, null, 0, 'Описание проекта', 'SECTION', 'PROJECT_DESCRIPTION')
       )
     ).toEqual(['NOTE'])
-    expect(
-      allowedChildTypes(makeSummary(33, 2, 0, 'Окружение', 'SECTION', 'ENVIRONMENT'))
-    ).toEqual(['TIMELINE', 'NOTE'])
+    expect(allowedChildTypes(makeSummary(33, 2, 0, 'Окружение', 'SECTION', 'ENVIRONMENT'))).toEqual(
+      ['TIMELINE', 'NOTE']
+    )
     expect(allowedTargetTypes(documents[2]!, documents)).toEqual(['STORY'])
   })
 
@@ -358,6 +405,9 @@ describe('document domain', () => {
       if (method === 'POST' && url.endsWith('/projects/moy-proekt/documents')) {
         return jsonResponse(documentDetail, 201)
       }
+      if (method === 'PATCH' && url.endsWith('/projects/moy-proekt/documents/5/move')) {
+        return jsonResponse([documentSummary])
+      }
       if (method === 'PATCH' && url.endsWith('/projects/moy-proekt/documents/5')) {
         return jsonResponse(documentDetail)
       }
@@ -391,6 +441,7 @@ describe('document domain', () => {
       parentId: 1
     })
     await updateDocument(api, 'moy-proekt', 5, { content: '# Текст' })
+    await moveDocument(api, 'moy-proekt', 5, { parentId: 1, position: 0 })
     await deleteDocument(api, 'moy-proekt', 5)
     const image = await uploadDocumentImage(
       api,
@@ -402,7 +453,7 @@ describe('document domain', () => {
     const blob = await fetchDocumentImage(api, '/api/document-images/9')
     expect(blob.type).toBe('image/png')
 
-    expect(fetchMock).toHaveBeenCalledTimes(7)
+    expect(fetchMock).toHaveBeenCalledTimes(8)
     const createCall = fetchMock.mock.calls.find(
       ([url, init]) =>
         String(url).endsWith('/projects/moy-proekt/documents') && init?.method === 'POST'
@@ -411,6 +462,14 @@ describe('document domain', () => {
       title: 'Заметка',
       type: 'NOTE',
       parentId: 1
+    })
+    const moveCall = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith('/projects/moy-proekt/documents/5/move') && init?.method === 'PATCH'
+    ) as [string, RequestInit]
+    expect(JSON.parse(String(moveCall[1].body))).toEqual({
+      parentId: 1,
+      position: 0
     })
     const uploadCall = fetchMock.mock.calls.find(
       ([url, init]) =>
@@ -827,16 +886,7 @@ describe('document page', () => {
     const slug = 'story-props-proekt'
     const project: ProjectDetail = { ...ownerProject, slug }
     const plot = makeSummary(1, null, 2, 'Сюжет', 'SECTION', 'PLOT')
-    const story = makeSummary(
-      5,
-      1,
-      0,
-      'История',
-      'STORY',
-      null,
-      '2026-01-10',
-      '2026-01-20'
-    )
+    const story = makeSummary(5, 1, 0, 'История', 'STORY', null, '2026-01-10', '2026-01-20')
     const detail: DocumentDetail = { ...story, content: '# История' }
     const patchRequests: Array<{ url: string; body: unknown }> = []
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -878,7 +928,9 @@ describe('document page', () => {
     setNativeValue(dateInputs[0]!, '2026-01-15')
     setNativeValue(dateInputs[1]!, '2026-01-25')
     await nextTick()
-    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    dialog
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await settle()
 
     expect(patchRequests).toEqual([
@@ -1108,7 +1160,10 @@ describe('project sidebar document tree', () => {
       makeSummary(1, null, 0, 'Описание проекта', 'SECTION', 'PROJECT_DESCRIPTION'),
       makeSummary(2, 1, 0, 'Заметка')
     ]
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(documents)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(documents))
+    )
 
     const readonlyProject: ProjectDetail = {
       ...ownerProject,
@@ -1122,12 +1177,16 @@ describe('project sidebar document tree', () => {
     })
     await settle()
     expect(readonlyWrapper.text()).toContain('Описание проекта')
+    expect(readonlyWrapper.get('li[data-document-id="1"] > div').attributes('draggable')).not.toBe(
+      'true'
+    )
     await readonlyWrapper.get('button[aria-label="Развернуть"]').trigger('click')
     await nextTick()
     expect(readonlyWrapper.text()).toContain('Заметка')
-    expect(readonlyWrapper.find('button[aria-label^="Действия с документом"]').exists()).toBe(
-      false
+    expect(readonlyWrapper.get('li[data-document-id="2"] > div').attributes('draggable')).not.toBe(
+      'true'
     )
+    expect(readonlyWrapper.find('button[aria-label^="Действия с документом"]').exists()).toBe(false)
     readonlyWrapper.unmount()
 
     const editorWrapper = await mountSuspended(DocumentTree, {
@@ -1137,6 +1196,9 @@ describe('project sidebar document tree', () => {
       route: '/app/project/tree-proekt-2'
     })
     await settle()
+    expect(editorWrapper.get('li[data-document-id="1"] > div').attributes('draggable')).not.toBe(
+      'true'
+    )
     expect(editorWrapper.find('button[aria-label^="Действия с документом"]').exists()).toBe(true)
     editorWrapper.unmount()
   })
@@ -1146,7 +1208,10 @@ describe('project sidebar document tree', () => {
     const documents = [
       makeSummary(1, null, 0, 'Описание проекта', 'SECTION', 'PROJECT_DESCRIPTION')
     ]
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(documents)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(documents))
+    )
     const wrapper = await mountSuspended(DocumentTree, {
       props: { project: { ...ownerProject, slug: 'tree-proekt-system' } },
       route: '/app/project/tree-proekt-system/docs/1'
@@ -1300,7 +1365,10 @@ describe('project sidebar document tree', () => {
       makeSummary(1, null, 2, 'Сюжет', 'SECTION', 'PLOT'),
       makeSummary(2, 1, 0, 'Заметка', 'NOTE')
     ]
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(documents)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(documents))
+    )
     const wrapper = await mountSuspended(DocumentTree, {
       props: { project: { ...ownerProject, slug: 'tree-proekt-note' } },
       route: '/app/project/tree-proekt-note/docs/2'
@@ -1400,6 +1468,238 @@ describe('project sidebar document tree', () => {
 
     expect(wrapper.text()).toContain('Пока нет документов')
     expect(navigateToMock).toHaveBeenCalledWith('/app/project/tree-proekt-4')
+    wrapper.unmount()
+  })
+
+  it('reorders sibling documents by drag and drop', async () => {
+    signIn()
+    const environment = makeSummary(1, null, 1, 'Окружение', 'SECTION', 'ENVIRONMENT')
+    const first = makeSummary(2, 1, 0, 'Первая заметка')
+    const second = makeSummary(3, 1, 1, 'Вторая заметка')
+    const initial = [environment, first, second]
+    const reordered = [environment, { ...second, position: 0 }, { ...first, position: 1 }]
+    const moveBodies: unknown[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (method === 'GET' && url.endsWith('/documents')) {
+        return jsonResponse(initial)
+      }
+      if (method === 'PATCH' && url.endsWith('/documents/2/move')) {
+        moveBodies.push(JSON.parse(String(init?.body)))
+        return jsonResponse(reordered)
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = await mountSuspended(DocumentTree, {
+      props: { project: { ...ownerProject, slug: 'tree-drag-reorder' } },
+      route: '/app/project/tree-drag-reorder/docs/2'
+    })
+    await settle()
+
+    const firstRow = wrapper.get('li[data-document-id="2"] > div')
+    const secondRow = wrapper.get('li[data-document-id="3"] > div')
+    expect(firstRow.attributes('draggable')).toBe('true')
+    expect(wrapper.get('li[data-document-id="1"] > div').attributes('draggable')).not.toBe('true')
+    setRowHeight(firstRow.element)
+    setRowHeight(secondRow.element)
+    const transfer = createDataTransfer()
+    dispatchDrag(firstRow.element, 'dragstart', { dataTransfer: transfer })
+    const dragOver = dispatchDrag(secondRow.element, 'dragover', {
+      clientY: 30,
+      dataTransfer: transfer
+    })
+    expect(dragOver.defaultPrevented).toBe(true)
+    await nextTick()
+    expect(secondRow.find('span.pointer-events-none').exists()).toBe(true)
+    dispatchDrag(secondRow.element, 'drop', { clientY: 30, dataTransfer: transfer })
+    dispatchDrag(firstRow.element, 'dragend', { dataTransfer: transfer })
+    await settle()
+
+    expect(moveBodies).toEqual([{ parentId: 1, position: 1 }])
+    expect(
+      wrapper.findAll('li[data-document-id]').map((item) => item.attributes('data-document-id'))
+    ).toEqual(['1', '3', '2'])
+    wrapper.unmount()
+  })
+
+  it('reparents on a valid drop and rejects invalid or dated Plot drops', async () => {
+    signIn()
+    const description = makeSummary(
+      1,
+      null,
+      0,
+      'Описание проекта',
+      'SECTION',
+      'PROJECT_DESCRIPTION'
+    )
+    const descriptionNote = makeSummary(2, 1, 0, 'Заметка описания')
+    const environment = makeSummary(3, null, 1, 'Окружение', 'SECTION', 'ENVIRONMENT')
+    const timeline = makeSummary(4, 3, 0, 'Таймлайн', 'TIMELINE')
+    const noteToMove = makeSummary(5, 3, 1, 'Заметка для переноса')
+    const plot = makeSummary(6, null, 2, 'Сюжет', 'SECTION', 'PLOT')
+    const laterStory = makeSummary(
+      7,
+      6,
+      0,
+      'Поздняя история',
+      'STORY',
+      null,
+      '2026-02-01',
+      '2026-02-10'
+    )
+    const earlierStory = makeSummary(
+      8,
+      6,
+      1,
+      'Ранняя история',
+      'STORY',
+      null,
+      '2026-01-01',
+      '2026-01-10'
+    )
+    const plotNote = makeSummary(9, 6, 2, 'Заметка сюжета')
+    const initial = [
+      description,
+      descriptionNote,
+      environment,
+      timeline,
+      noteToMove,
+      plot,
+      laterStory,
+      earlierStory,
+      plotNote
+    ]
+    const moved = [
+      description,
+      descriptionNote,
+      environment,
+      timeline,
+      { ...noteToMove, parentId: timeline.id, position: 0 },
+      plot,
+      laterStory,
+      earlierStory,
+      plotNote
+    ]
+    const moveBodies: unknown[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (method === 'GET' && url.endsWith('/documents')) {
+        return jsonResponse(initial)
+      }
+      if (method === 'PATCH' && url.endsWith('/documents/5/move')) {
+        moveBodies.push(JSON.parse(String(init?.body)))
+        return jsonResponse(moved)
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = await mountSuspended(DocumentTree, {
+      props: { project: { ...ownerProject, slug: 'tree-drag-reparent' } },
+      route: '/app/project/tree-drag-reparent/docs/5'
+    })
+    await settle()
+
+    const timelineRow = wrapper.get('li[data-document-id="4"] > div')
+    const noteRow = wrapper.get('li[data-document-id="5"] > div')
+    setRowHeight(timelineRow.element)
+    setRowHeight(noteRow.element)
+    const transfer = createDataTransfer()
+    dispatchDrag(noteRow.element, 'dragstart', { dataTransfer: transfer })
+    const insideOver = dispatchDrag(timelineRow.element, 'dragover', {
+      clientY: 16,
+      dataTransfer: transfer
+    })
+    expect(insideOver.defaultPrevented).toBe(true)
+    dispatchDrag(timelineRow.element, 'drop', { clientY: 16, dataTransfer: transfer })
+    dispatchDrag(noteRow.element, 'dragend', { dataTransfer: transfer })
+    await settle()
+
+    expect(moveBodies).toEqual([{ parentId: 4, position: 0 }])
+    expect(wrapper.find('li[data-document-id="4"] ul li[data-document-id="5"]').exists()).toBe(true)
+
+    const descriptionRow = wrapper.get('li[data-document-id="1"] > div')
+    const movedTimelineRow = wrapper.get('li[data-document-id="4"] > div')
+    const invalidTransfer = createDataTransfer()
+    dispatchDrag(movedTimelineRow.element, 'dragstart', { dataTransfer: invalidTransfer })
+    const invalidOver = dispatchDrag(descriptionRow.element, 'dragover', {
+      clientY: 16,
+      dataTransfer: invalidTransfer
+    })
+    expect(invalidOver.defaultPrevented).toBe(false)
+    dispatchDrag(descriptionRow.element, 'drop', { clientY: 16, dataTransfer: invalidTransfer })
+    dispatchDrag(movedTimelineRow.element, 'dragend', { dataTransfer: invalidTransfer })
+    await settle()
+    expect(moveBodies).toHaveLength(1)
+
+    const plotRow = wrapper.get('li[data-document-id="6"] > div')
+    await plotRow.get('button[aria-label="Развернуть"]').trigger('click')
+    await nextTick()
+    const laterRow = wrapper.get('li[data-document-id="7"] > div')
+    const earlierRow = wrapper.get('li[data-document-id="8"] > div')
+    setRowHeight(laterRow.element)
+    setRowHeight(earlierRow.element)
+    const datedTransfer = createDataTransfer()
+    dispatchDrag(laterRow.element, 'dragstart', { dataTransfer: datedTransfer })
+    const datedOver = dispatchDrag(earlierRow.element, 'dragover', {
+      clientY: 1,
+      dataTransfer: datedTransfer
+    })
+    expect(datedOver.defaultPrevented).toBe(false)
+    dispatchDrag(earlierRow.element, 'drop', { clientY: 1, dataTransfer: datedTransfer })
+    dispatchDrag(laterRow.element, 'dragend', { dataTransfer: datedTransfer })
+    await settle()
+    expect(moveBodies).toHaveLength(1)
+
+    wrapper.unmount()
+  })
+
+  it('shows a localized error and keeps the tree unchanged when a move fails', async () => {
+    signIn()
+    const environment = makeSummary(1, null, 1, 'Окружение', 'SECTION', 'ENVIRONMENT')
+    const first = makeSummary(2, 1, 0, 'Первая заметка')
+    const second = makeSummary(3, 1, 1, 'Вторая заметка')
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (method === 'GET' && url.endsWith('/documents')) {
+        return jsonResponse([environment, first, second])
+      }
+      if (method === 'PATCH' && url.endsWith('/documents/2/move')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ parentId: 1, position: 1 })
+        return apiError(400, 'document_move_invalid', 'Invalid move')
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = await mountSuspended(DocumentTree, {
+      props: { project: { ...ownerProject, slug: 'tree-drag-error' } },
+      route: '/app/project/tree-drag-error/docs/2'
+    })
+    await settle()
+
+    const firstRow = wrapper.get('li[data-document-id="2"] > div')
+    const secondRow = wrapper.get('li[data-document-id="3"] > div')
+    setRowHeight(firstRow.element)
+    setRowHeight(secondRow.element)
+    const transfer = createDataTransfer()
+    dispatchDrag(firstRow.element, 'dragstart', { dataTransfer: transfer })
+    dispatchDrag(secondRow.element, 'dragover', { clientY: 30, dataTransfer: transfer })
+    dispatchDrag(secondRow.element, 'drop', { clientY: 30, dataTransfer: transfer })
+    dispatchDrag(firstRow.element, 'dragend', { dataTransfer: transfer })
+    await settle()
+
+    expect(wrapper.text()).toContain(
+      'Документ нельзя переместить внутрь себя или собственного подраздела.'
+    )
+    expect(
+      wrapper.findAll('li[data-document-id]').map((item) => item.attributes('data-document-id'))
+    ).toEqual(['1', '2', '3'])
     wrapper.unmount()
   })
 })

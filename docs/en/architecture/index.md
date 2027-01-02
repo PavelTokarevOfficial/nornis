@@ -34,13 +34,13 @@ The document applies to the code under `project/frontend/` and `project/backend/
 
 | Area | Technology |
 | --- | --- |
-| Frontend | Nuxt 4, Vue 3, TypeScript, Tailwind CSS, shadcn-vue, Pinia, VueUse, Lucide, `@nuxtjs/i18n`, `zod`, `vee-validate`, `@vee-validate/zod`, `vue-advanced-cropper`, Milkdown/Crepe (`@milkdown/crepe`, `@milkdown/kit`) |
+| Frontend | Nuxt 4, Vue 3, TypeScript, Tailwind CSS, shadcn-vue, Pinia, VueUse, Lucide, `@nuxtjs/i18n`, `zod`, `vee-validate`, `@vee-validate/zod`, `vue-advanced-cropper`, Milkdown/Crepe (`@milkdown/crepe`, `@milkdown/kit`), `markdown-it` |
 | Frontend quality | ESLint, Prettier, Steiger with `@feature-sliced/steiger-plugin`, Nuxt DevTools |
 | Testing | Frontend: Vitest, `@nuxt/test-utils`, `@vue/test-utils`, `happy-dom`; backend: Vitest, `@nestjs/testing`, Supertest |
 | Backend | NestJS 12, TypeScript, npm |
 | Data | Prisma 8, PostgreSQL 18 |
 | Storage | S3-compatible storage (MinIO-compatible Silo server locally) |
-| AI | ProxyAPI OpenAI-compatible API, configurable model |
+| AI | ProxyAPI OpenAI-compatible API, database-backed model catalogue and per-chat model selection |
 | Infrastructure | Docker, Docker Compose |
 
 ## System architecture
@@ -48,8 +48,8 @@ The document applies to the code under `project/frontend/` and `project/backend/
 ```mermaid
 flowchart LR
     subgraph Client["Client (Nuxt 4)"]
-        UI["Pages, widgets, features"]
-        APIClient["shared/api<br/>bearer auth + retry"]
+        UI["Pages, widgets, features<br/>incl. workspace AI chat panel"]
+        APIClient["shared/api<br/>bearer auth + retry + NDJSON"]
         Session["shared/session"]
         UI --> APIClient
         APIClient --> Session
@@ -58,10 +58,13 @@ flowchart LR
     subgraph Server["Backend (NestJS 12)"]
         Controllers["REST controllers<br/>/api"]
         Domain["Domain modules<br/>auth, users, projects, documents, storage"]
+        AI["ai module<br/>chats, prompts, tools"]
         Prisma["Prisma 8"]
-        AIShell["ai module (future)"]
         Controllers --> Domain
+        Domain --> AI
+        AI --> Domain
         Domain --> Prisma
+        AI --> Prisma
     end
 
     subgraph Infrastructure["Infrastructure"]
@@ -71,17 +74,17 @@ flowchart LR
 
     ProxyAPI["ProxyAPI<br/>OpenAI-compatible API"]
 
-    APIClient -->|"JSON / multipart"| Controllers
+    APIClient -->|"JSON / multipart / NDJSON"| Controllers
     Prisma --> Postgres
     Domain --> Storage
-    AIShell -.->|"future integration"| ProxyAPI
+    AI -->|"streaming /chat/completions"| ProxyAPI
 ```
 
 ## Frontend architecture
 
 - Nuxt 4 `app/` is the Nuxt application directory configured as `srcDir`: routing stays in `app/pages/`, layouts in `app/layouts/`, Nuxt plugins in `app/plugins/`, and static assets in `app/assets/`. The Nuxt shell contains no FSD slices.
 - Feature-Sliced Design (FSD) layers live at the frontend project root next to `app/`: `pages`, `widgets`, `features`, `entities`, `shared`. They are imported through the `~~/` root alias. The current implementation uses page slices (`landing`, `projects`, `login`, `project-detail`, `project-settings`, `project-members`, `document`, `profile`), widgets `app-shell` and `project-shell`, features (`auth`, `locale-switcher`, `theme-switcher`), entities `project` and `document`, and `shared` (`api`, `session`, `lib`, `ui`). Because Nuxt 4 reserves root `shared/` for app-server shared code and externalizes it from the server bundle, `nuxt.config.ts` points `dir.shared` to the unused `app/shared`, leaving root `shared/` to the FSD layer. Tailwind CSS v4 only scans automatically from the CSS file directory, so `app/assets/css/main.css` declares `@source` for `app` and every root FSD layer.
-- Page slice `document` owns the document page and lazy Milkdown/Crepe editor; entity `entities/document` owns document types, presets, tree helpers, validation schemas, API requests, the `document-tree` Pinia store and the authenticated image proxy; `widgets/project-shell` owns the project document tree in the sidebar.
+- Page slice `document` owns the document page and lazy Milkdown/Crepe editor; entity `entities/document` owns document types, presets, tree helpers, validation schemas, API requests, the `document-tree` Pinia store, the authenticated image proxy and the active document draft-flush registry; `widgets/project-shell` owns the project document tree in the sidebar and the workspace AI chat panel with its local `api`, `model` and `ui` segments. `ProjectPageLayout` mounts the AI panel through the `ProjectShell` side-panel slot, so the panel is available on every project page, sits beside page content without overlaying it, animates its width when opened or closed and receives the current document route context; it is rendered only for the owner and `EDIT` members. The panel opens on the chat list with creation and deletion actions, opens a chat by click or creation, and returns to the list from the back action in the chat header. The composer shows a model selector loaded from the backend model catalogue and persists the selected model per chat; no keyboard-shortcut hint is rendered under the textarea. Assistant replies and streamed assistant text render as sanitized Markdown through the shared `MarkdownContent` component and `renderMarkdown` helper, while user messages remain plain text.
 - Nuxt route files in `app/pages/**` are thin adapters that import and render the corresponding page component from `~~/pages/<slice>`. They MUST NOT contain state, API calls, navigation, validation, error mapping or handlers.
 - Page slices keep route-level composition in `ui`, page state and actions in `model`, and expose components through `index.ts`. Page-specific single-use dialogs, forms, schemas and composables live in their page slice; reusable multi-page actions live in `features`, the shared `/app` top bar and profile layout live in `widgets/app-shell`, and the shared project layout and project-page loading/access state live in `widgets/project-shell`.
 - UI components in page, widget, feature and entity slices MUST only compose markup and bind reusable `model` composables. They MUST NOT call API clients, run timers, map API errors, manage asynchronous business logic or perform navigation themselves. Entity models own entity behavior such as cover blob loading and previews; page models own page actions, validation helpers and form schemas; feature models own feature actions and form schemas; widget models own shell behavior; `shared/ui/avatar` provides `UserAvatar` and authenticated avatar loading.
@@ -89,8 +92,8 @@ flowchart LR
 - Each slice exposes a public API through `index.ts`. Other slices MUST import only from that public API.
 - The landing page uses SSR or SSG. The application routes under `/app` (and `/en/app`), including `/app/login`, `/app/project/:slug`, `/app/project/:slug/settings`, `/app/project/:slug/members`, `/app/project/:slug/docs/:documentId` and `/app/profile/info`, use client-side rendering (`ssr: false`). The document route key is scoped to the route and project slug, so switching documents keeps `ProjectShell` and the document page mounted while only the editor content changes.
 - Interface locales are Russian (`ru`) and English (`en`), managed by `@nuxtjs/i18n` with messages in `i18n/locales/`. Russian is the default locale.
-- Client state is managed by Pinia when stores are needed. Document tree summaries are cached per project slug in the `document-tree` Pinia store. Shared API access lives in `shared/api`; the authentication session lives in `shared/session` as reactive module state persisted in `localStorage`, contains the user's `id`, `email`, `nickname`, `role` and `avatarUrl`, accepts legacy stored sessions without `avatarUrl`, exposes an update helper for immediate profile synchronization and refreshes the cached user from `/auth/me` on client startup.
-- The API client sends bearer authentication, serializes JSON and `FormData` bodies, parses structured API errors, rotates the refresh token once on `401` and exposes `request` and `requestBlob` methods. Project covers, user avatars and document images are fetched as authenticated blobs and rendered through object URLs; avatar object URLs are revoked on change and unmount, and the document image proxy caches per-URL object URLs and revokes them when the document page unmounts.
+- Client state is managed by Pinia when stores are needed. Document tree summaries are cached per project slug in the `document-tree` Pinia store, and a successful document move replaces the cached list with normalized summaries from the server. Shared API access lives in `shared/api`; the authentication session lives in `shared/session` as reactive module state persisted in `localStorage`, contains the user's `id`, `email`, `nickname`, `role` and `avatarUrl`, accepts legacy stored sessions without `avatarUrl`, exposes an update helper for immediate profile synchronization and refreshes the cached user from `/auth/me` on client startup.
+- The API client sends bearer authentication, serializes JSON and `FormData` bodies, parses structured API errors, rotates the refresh token once on `401` and exposes `request`, `requestBlob` and `streamNdjson` methods. `streamNdjson` consumes newline-delimited JSON events from AI message responses, supports `AbortSignal` for stopping generation and maps interrupted streams to a structured network or stream error. Project covers, user avatars and document images are fetched as authenticated blobs and rendered through object URLs; avatar object URLs are revoked on change and unmount, and the document image proxy caches per-URL object URLs and revokes them when the document page unmounts. The project-shell AI model loads the model catalogue, persists the per-chat model selection, flushes the active document draft before sending, updates the document tree after mutating AI tool steps, reloads an updated active document and navigates to the project page when the active document is deleted.
 - Project forms validate with `zod` schemas through `vee-validate` and `@vee-validate/zod` and render fields with shadcn-vue `Form` components. Page and feature model segments own form schemas; `entities/project` owns the cover validation helpers and project UI, the `profile` page slice owns avatar validation and upload helpers, and `shared/ui/avatar` provides `UserAvatar` and authenticated avatar loading.
 - UI components from shadcn-vue are source files under `shared/ui`; `components.json` maps the shadcn aliases to `~~/shared/ui` and `~~/shared/lib`.
 - Steiger enforces the standard FSD rules on the root FSD layers; `steiger.config.ts` ignores the Nuxt `app/` directory and tooling files. `npm run steiger` reports no problems. Architecture checks MUST pass before merging frontend changes.
@@ -116,23 +119,23 @@ The backend is a NestJS 12 modular monolith. Modules are split by domain:
 | --- | --- |
 | `auth`, `users` | Login, JWT access and refresh tokens, authorization policy, user accounts, unique nicknames and nickname search, current-user profile updates, password changes and S3 avatars |
 | `projects` | Project workspaces, slug generation, visibility, S3 cover uploads and owner-managed members |
-| `documents` | Project document tree, document types and Markdown content, S3 document image uploads and access-controlled image serving |
+| `documents` | Project document tree, drag-and-drop moving and reordering, document types and Markdown content, S3 document image uploads and access-controlled image serving |
 | `characters` | Characters linked to projects: personality, facts, features (future feature) |
 | `stories` | Stories and plots linked to projects and characters (future feature) |
-| `ai` | AI provider abstraction, ProxyAPI adapter, system prompts, generation orchestration (future feature) |
+| `ai` | Workspace AI chats per project and user, database-backed model catalogue and per-chat selection, `AiProvider` abstraction and ProxyAPI adapter, system prompts, tool-call orchestration and delegation of document operations to `DocumentsService` |
 | `storage` | S3-compatible storage client, bucket initialization and object operations |
 | `prisma` | Prisma client lifecycle and database access |
 | `health` | Liveness and readiness endpoints |
 | `config` | Validated environment configuration |
 
-- Domain modules live in `src/<module>/`. The `auth`, `users`, `projects`, `documents` and `storage` modules contain implemented logic; `characters`, `stories` and `ai` remain shells. Feature work adds controllers, services, DTOs and tests per module.
+- Domain modules live in `src/<module>/`. The `auth`, `users`, `projects`, `documents`, `ai` and `storage` modules contain implemented logic; `characters` and `stories` remain shells. Feature work adds controllers, services, DTOs and tests per module.
 - Backend tests use Vitest: unit tests in `src/**/*.spec.ts`, e2e tests in `test/**/*.e2e-spec.ts` with `@nestjs/testing` and Supertest.
 - Modules MUST interact through public services and MUST NOT reach into another module's internals.
 - Controllers MUST be thin and delegate logic to services. `UsersRepository` is exported by `UsersModule` for user lookup from `ProjectsModule`.
 - The API is REST under the `/api` prefix. `ValidationPipe` is enabled globally with `whitelist`, `forbidNonWhitelisted` and `transform`. A global `ApiExceptionFilter` normalizes errors to `{ statusCode, errorCode, message, details? }`, logs `5xx` errors and hides unexpected exception details. Project create and update accept JSON or `multipart/form-data` with a single `cover` file upload; document image upload accepts `multipart/form-data` with `file` and `documentId`; `PUT /api/users/me/avatar` accepts a single `avatar` file upload.
-- Environment variables are validated at startup by `@nestjs/config` with a Zod schema in `src/config/env.ts`. `CORS_ORIGIN` controls allowed frontend origins. `JWT_SECRET` must be at least 32 bytes. Seed account credentials and nicknames are fixed in `src/prisma/seed-users.ts` and are not read from the environment. Storage uses `S3_ENDPOINT`, `S3_REGION`, optional `S3_ACCESS_KEY` / `S3_SECRET_KEY` and `S3_BUCKET` (default `nornis`).
+- Environment variables are validated at startup by `@nestjs/config` with a Zod schema in `src/config/env.ts`. `CORS_ORIGIN` controls allowed frontend origins. `JWT_SECRET` must be at least 32 bytes. Seed account credentials and nicknames are fixed in `src/prisma/seed-users.ts` and are not read from the environment. Storage uses `S3_ENDPOINT`, `S3_REGION`, optional `S3_ACCESS_KEY` / `S3_SECRET_KEY` and `S3_BUCKET` (default `nornis`). AI uses `PROXYAPI_BASE_URL` (default `https://api.proxyapi.ru/v1`), `PROXYAPI_API_KEY` (optional; an empty or missing value disables message sending with `503 ai_not_configured`) and `AI_MODEL` (default model key `deepseek/deepseek-v4.1-flash-1214`, matched against the seeded `AiModel` catalogue to choose the default model).
 - Health endpoints: `GET /api/health` is liveness and `GET /api/health/ready` checks database connectivity and returns `503` when the database is unavailable.
-- Prisma 8 uses the PostgreSQL driver adapter. The contract is `src/prisma/contract.prisma` with emitted `contract.json` and `contract.d.ts` committed to git; `prisma.config.ts` configures the CLI. The contract defines enums `Role`, `ProjectVisibility`, `ProjectPermission`, `DocumentType` and `DocumentSystemKey`, and models `User`, `Project`, `ProjectMember`, `RefreshToken`, `Document` and `DocumentImage`; `migrations/snapshots/` and `migrations/app/refs/db.json` track applied contract snapshots. The projects migration adds project tables and backfills `User.nickname` from the lowercase email local part with a numeric suffix on collisions. The profile migration adds nullable `User.avatarKey` and `User.avatarMime` fields. The documents migration adds `Document` and `DocumentImage` tables with cascade relations for child documents, project documents and images. The document system sections migration adds `Document.systemKey` with a per-project unique constraint and backfills the three built-in root sections (`PROJECT_DESCRIPTION`, `ENVIRONMENT`, `PLOT`) for existing projects; project creation provisions the same sections transactionally. The document hierarchy and dates migration removes `RULE` from the type constraint and adds nullable date-only `Document.startDate` and `Document.endDate` fields. `prisma` owns the client (`db.ts`), connection lifecycle, idempotent user seeding in `src/prisma/seed.ts` (`npm run db:seed`) and `migrations/`.
+- Prisma 8 uses the PostgreSQL driver adapter. The contract is `src/prisma/contract.prisma` with emitted `contract.json` and `contract.d.ts` committed to git; `prisma.config.ts` configures the CLI. The contract defines enums `Role`, `ProjectVisibility`, `ProjectPermission`, `DocumentType`, `DocumentSystemKey` and `AiMessageRole`, and models `User`, `Project`, `ProjectMember`, `RefreshToken`, `Document`, `DocumentImage`, `AiModel`, `AiChat` and `AiMessage`; `migrations/snapshots/` and `migrations/app/refs/db.json` track applied contract snapshots. The projects migration adds project tables and backfills `User.nickname` from the lowercase email local part with a numeric suffix on collisions. The profile migration adds nullable `User.avatarKey` and `User.avatarMime` fields. The documents migration adds `Document` and `DocumentImage` tables with cascade relations for child documents, project documents and images. The document system sections migration adds `Document.systemKey` with a per-project unique constraint and backfills the three built-in root sections (`PROJECT_DESCRIPTION`, `ENVIRONMENT`, `PLOT`) for existing projects; project creation provisions the same sections transactionally. The document hierarchy and dates migration removes `RULE` from the type constraint and adds nullable date-only `Document.startDate` and `Document.endDate` fields. The AI chats migration adds `AiChat` and `AiMessage` tables with project/user indexes, chat indexes and cascade relations to projects, users and chats. The AI models migration adds the `AiModel` table with a unique `key` and `AiChat.modelId` as a nullable `AiModel` relation with `SET NULL` on delete and an index. `prisma` owns the client (`db.ts`), connection lifecycle, idempotent account and model seeding in `src/prisma/seed.ts` (`npm run db:seed`, with `seed-users.ts` and `seed-models.ts`) and `migrations/`.
 
 ## Data model
 
@@ -144,6 +147,9 @@ The high-level domain entities are:
 - `ProjectMember` — membership of a user in a project with stored `READ` or `EDIT` permission; unique per project and user.
 - `Document` — hierarchical project content node with an optional parent document, sibling `position`, `DocumentType`, nullable `DocumentSystemKey` marking built-in root sections, optional custom icon, title, Markdown content, nullable date-only `startDate`/`endDate` for dated types and timestamps; child documents and images are deleted by cascade. Parent/child types must follow the project hierarchy, built-in sections cannot be renamed, moved, type-changed, icon-changed, date-changed or deleted and serve as the only roots for newly created documents, and `STORY`/`EVENT` documents require a valid date range.
 - `DocumentImage` — metadata of an uploaded document image: owning project and document, S3 storage key, MIME type, byte size and creation time.
+- `AiModel` — shared AI model catalogue row with a display `name` and unique provider `key` passed as the request `model`; models are created by the idempotent seeder and are not scoped to users or projects.
+- `AiChat` — personal AI chat scoped to a project and user; has an optional selected `AiModel` (`modelId`, set to `null` when a model is deleted), a default empty title, timestamps and messages. A title is derived from the first message, chats are listed by `updatedAt` descending and deletion cascades to messages.
+- `AiMessage` — persisted chat message with `USER` or `ASSISTANT` role, text content, optional JSON array of tool steps and creation time.
 - `Character` — planned project content; will belong to a project and store personality, facts and features.
 - `Story` — planned project content; will belong to a project and reference characters, storing generated plots and related content.
 
@@ -158,6 +164,10 @@ erDiagram
     PROJECT ||--o{ DOCUMENT_IMAGE : owns
     DOCUMENT ||--o{ DOCUMENT : has_children
     DOCUMENT ||--o{ DOCUMENT_IMAGE : embeds
+    USER ||--o{ AI_CHAT : owns
+    PROJECT ||--o{ AI_CHAT : contains
+    AI_MODEL ||--o{ AI_CHAT : selected_for
+    AI_CHAT ||--o{ AI_MESSAGE : contains
     USER ||..o{ REFRESH_TOKEN : issues
 
     USER {
@@ -226,6 +236,28 @@ erDiagram
         int size
         timestamp createdAt
     }
+    AI_MODEL {
+        int id PK
+        string name
+        string key UK
+    }
+    AI_CHAT {
+        int id PK
+        int projectId FK
+        int userId FK
+        int modelId FK
+        string title
+        timestamp createdAt
+        timestamp updatedAt
+    }
+    AI_MESSAGE {
+        int id PK
+        int chatId FK
+        AiMessageRole role
+        string content
+        json steps
+        timestamp createdAt
+    }
 ```
 
 `Character` and `Story` remain planned and are not yet in the database schema. Exact fields, constraints and relationships are defined in feature specifications.
@@ -236,13 +268,14 @@ erDiagram
 - The backend uses first-party `@nestjs/authentication` and `@nestjs/authorization`. Access tokens are 15-minute JWTs; refresh tokens live 30 days, rotate on refresh and are stored in PostgreSQL with reuse detection and family revocation. Bearer validation loads the active database user on every request, so role changes and soft deletion take effect immediately; roles are not stored in token claims.
 - Roles `ADMIN` and `USER` exist and currently have identical access through `UserPolicy`. Role-specific rules are deferred.
 - Soft deletion uses `User.deletedAt`; no account deletion endpoints or UI exist yet.
-- Project behavior and contracts are defined in [Project workspaces](../specifications/projects/project-workspaces). Public projects are readable by any authenticated user; private projects are available only to the owner and members. Inaccessible private projects return `project_not_found`. Only the owner can update projects and manage members. `READ` / `EDIT` permissions are enforced for project document editing.
-- Project document behavior is defined in [Project documents](../specifications/documents/documents). Document reads follow project read access; creating, updating and deleting documents and uploading document images require the owner or a member with `EDIT`. `READ` members view documents read-only. Built-in root sections are created with each project and cannot be renamed, moved, type-changed, icon-changed, date-changed or deleted through metadata or deletion requests, while their content remains editable. New documents require an existing parent document or section. The backend enforces document type hierarchy for creation and type changes and requires valid `startDate`/`endDate` for `STORY`/`EVENT`; image serving checks access to the owning project and returns `document_image_not_found` when the image or access is unavailable.
+- Project behavior and contracts are defined in [Project workspaces](../specifications/projects/project-workspaces). Public projects are readable by any authenticated user; private projects are available only to the owner and members. Inaccessible private projects return `project_not_found`. Only the owner can update projects and manage members. `READ` / `EDIT` permissions are enforced for project document editing and moving.
+- Project document behavior is defined in [Project documents](../specifications/documents/documents). Document reads follow project read access; creating, updating, moving and deleting documents and uploading document images require the owner or a member with `EDIT`. `READ` members view documents read-only. Built-in root sections are created with each project and cannot be renamed, moved, type-changed, icon-changed, date-changed or deleted through metadata or deletion requests, while their content remains editable. New documents require an existing parent document or section. Edit users can move and reorder non-system documents by drag-and-drop in the sidebar; moves validate the target hierarchy, self/descendant cycles and built-in protection while preserving document type, dates and subtree. The backend enforces document type hierarchy for creation, moves and type changes and requires valid `startDate`/`endDate` for `STORY`/`EVENT`; image serving checks access to the owning project and returns `document_image_not_found` when the image or access is unavailable.
+- AI chat behavior is defined in [AI workspace chats](../specifications/ai/ai-chats). All AI endpoints require authentication, project access and owner or `EDIT` membership; `READ` members and public non-members receive `403 edit_forbidden`, and the AI panel is not mounted for them. Chats are personal to a project and user: another user's chat or a chat from another project returns `404 ai_chat_not_found`. Tool-driven document operations delegate to `DocumentsService` and follow the same hierarchy, date and system-section rules as direct document editing. The model catalogue is shared and read through an edit-protected project endpoint; editing model choice is scoped to the owner of the chat and stored on the chat. Deleting a model clears `AiChat.modelId` without deleting chats. Chat deletion removes only the chat and its messages.
 - Invite links and email invitations are deferred.
 
 ## Integrations
 
-- **ProxyAPI**: OpenAI-compatible API at `https://api.proxyapi.ru/v1`. The backend calls `/chat/completions` through the `AiProvider` abstraction. The API key, base URL and default model are configured through environment variables. The model can be overridden to compare models.
+- **ProxyAPI**: OpenAI-compatible API at `https://api.proxyapi.ru/v1`. The backend `ProxyApiProvider` calls streaming `POST /chat/completions` through the `AiProvider` abstraction, parses SSE content and tool-call deltas and exposes tool definitions for document operations. The frontend never calls ProxyAPI directly: it calls backend AI endpoints and consumes an NDJSON event stream that carries text deltas, tool steps and persisted messages. `PROXYAPI_API_KEY` is optional at startup; when empty or missing, the backend starts and serves chat CRUD but message sending returns `503 ai_not_configured`. The base URL is `PROXYAPI_BASE_URL`. The model sent in each request is the `key` of the chat's selected `AiModel`; unset or deleted selections fall back to the seeded model matching `AI_MODEL` (default `deepseek/deepseek-v4.1-flash-1214`), and a missing effective model returns `503 ai_model_not_configured`. The idempotent seeder creates the current DeepSeek V4.1 Flash 1214 model and the cheaper DeepSeek V4 Flash model, and users can switch models per chat in the panel. Automated tests replace the provider through the `AI_PROVIDER` token and never call the real ProxyAPI.
 - **S3-compatible storage**: accessed through `storage` using `@aws-sdk/client-s3`. `StorageService` ensures the configured bucket exists with `HeadBucket` / `CreateBucket` and provides upload, download and delete operations. Project covers are stored as original bytes under `projects/<uuid>/cover.<ext>` and served through the authenticated project cover endpoint. User avatars are stored under `avatars/<userId>/<uuid>.<ext>` and served through the authenticated avatar endpoint. Document images are stored under `projects/<projectId>/documents/<uuid>.<ext>` and served through the authenticated `GET /api/document-images/:imageId` endpoint. Locally the Compose service named `minio` runs the `pgsty/silo` image, a maintained MinIO-compatible S3 server, because upstream MinIO community images are no longer published; S3 endpoints, credentials and bucket configuration stay MinIO-compatible.
 - **PostgreSQL 18**: accessed through Prisma 8.
 
@@ -259,7 +292,7 @@ Docker Compose defines four services with development targets and health checks:
 
 - Each application has a development `Dockerfile` and `.dockerignore` under `project/frontend/` and `project/backend/`.
 - Compose mounts source directories for live development and keeps `node_modules` and data in named volumes.
-- `backend` waits for `postgres` and `minio` health, runs `npm run db:update` and `npm run db:seed`, then starts Nest in watch mode.
+- `backend` waits for `postgres` and `minio` health, runs `npm run db:update` and `npm run db:seed` (creating missing seed accounts and AI models), then starts Nest in watch mode.
 - `frontend` waits for backend readiness and receives `NUXT_PUBLIC_API_BASE`.
 - Environment variables are described in the root `.env.example`; real secrets MUST NOT be committed. Production infrastructure is not defined yet; see [Deploy](../deploy/).
 

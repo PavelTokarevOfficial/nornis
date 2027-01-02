@@ -25,6 +25,7 @@ import {
 } from './document-hierarchy.js';
 import {
   type CreateDocumentDto,
+  type MoveDocumentDto,
   type UpdateDocumentDto,
 } from './dto/documents.dto.js';
 import { DocumentsRepository } from './documents.repository.js';
@@ -48,6 +49,8 @@ interface ProjectAccess {
   project: {
     id: number;
     ownerId: number;
+    title: string;
+    description: string;
     visibility: 'PUBLIC' | 'PRIVATE';
     members: Array<{ userId: number; permission: ProjectPermission }>;
   };
@@ -101,6 +104,31 @@ function documentTypeNotAllowed(message: string): never {
     message,
     errorCode: 'document_type_not_allowed',
   });
+}
+
+function documentMoveInvalid(message: string): never {
+  throw new BadRequestException({
+    message,
+    errorCode: 'document_move_invalid',
+  });
+}
+
+function isEmbeddedWithin(
+  documents: Array<{ id: number; parentId: number | null }>,
+  candidateId: number,
+  ancestorId: number,
+): boolean {
+  const byId = new Map(documents.map((entry) => [entry.id, entry]));
+  const seen = new Set<number>();
+  let current = byId.get(candidateId);
+  while (current && current.parentId !== null && !seen.has(current.id)) {
+    if (current.parentId === ancestorId) {
+      return true;
+    }
+    seen.add(current.id);
+    current = byId.get(current.parentId);
+  }
+  return false;
 }
 
 function documentDatesInvalid(message: string): never {
@@ -242,6 +270,18 @@ export class DocumentsService {
     private readonly projects: ProjectsRepository,
     private readonly storage: StorageService,
   ) {}
+
+  async getEditableProjectContext(
+    slug: string,
+    user: PublicUser,
+  ): Promise<{ id: number; title: string; description: string }> {
+    const access = await this.resolveEditAccess(slug, user);
+    return {
+      id: access.project.id,
+      title: access.project.title,
+      description: access.project.description,
+    };
+  }
 
   async listDocuments(
     slug: string,
@@ -438,6 +478,46 @@ export class DocumentsService {
       documentNotFound();
     }
     return toDetail(updated);
+  }
+
+  async moveDocument(
+    slug: string,
+    documentId: number,
+    dto: MoveDocumentDto,
+    user: PublicUser,
+  ): Promise<DocumentSummary[]> {
+    const access = await this.resolveEditAccess(slug, user);
+    const projectId = access.project.id;
+    const tree = await this.documents.listByProject(projectId);
+    const document = tree.find((entry) => entry.id === documentId);
+    if (!document) {
+      documentNotFound();
+    }
+    if (document.systemKey !== null) {
+      systemDocumentProtected();
+    }
+
+    const parent = tree.find((entry) => entry.id === dto.parentId);
+    if (!parent) {
+      documentParentNotFound();
+    }
+    if (
+      dto.parentId === document.id ||
+      isEmbeddedWithin(tree, dto.parentId, document.id)
+    ) {
+      documentMoveInvalid(
+        'A document cannot be moved into itself or its descendant',
+      );
+    }
+    if (!isDocumentTypeAllowedAsChild(parent, document.type)) {
+      documentTypeNotAllowed(
+        `Document type ${document.type} is not allowed inside this document`,
+      );
+    }
+
+    await this.documents.move(projectId, document.id, dto.parentId, dto.position);
+    const updated = await this.documents.listByProject(projectId);
+    return updated.map(toSummary);
   }
 
   async deleteDocument(

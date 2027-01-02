@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ProjectDetail } from '~~/entities/project'
+import AiChatPanel from './AiChatPanel.vue'
 import ProjectPageState from './ProjectPageState.vue'
 import ProjectShell from './ProjectShell.vue'
 
@@ -18,6 +19,9 @@ const emit = defineEmits<{
 <template>
   <ProjectShell v-if="project" :project="project">
     <slot />
+    <template #side-panel>
+      <AiChatPanel :project="project" />
+    </template>
   </ProjectShell>
   <ProjectPageState
     v-else

@@ -45,6 +45,12 @@ enum DocumentSystemKey {
   PLOT = "PLOT"
 }
 
+enum AiMessageRole {
+  @@type("pg/text@1")
+  USER = "USER"
+  ASSISTANT = "ASSISTANT"
+}
+
 model User {
   id           Int       @id @default(autoincrement())
   email        String    @unique
@@ -143,4 +149,42 @@ model DocumentImage {
 
   @@index([projectId])
   @@index([documentId])
+}
+
+model AiModel {
+  id    Int      @id @default(autoincrement())
+  name  String
+  key   String   @unique
+  chats AiChat[]
+}
+
+model AiChat {
+  id        Int         @id @default(autoincrement())
+  projectId Int
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User        @relation("AiChatUser", fields: [userId], references: [id], onDelete: Cascade)
+  modelId   Int?
+  model     AiModel?    @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  title     String      @default("")
+  createdAt DateTime    @default(now()) @onCreate(now())
+  updatedAt temporal.UpdatedAt
+  messages  AiMessage[]
+
+  @@index([projectId, userId])
+  @@index([userId])
+  @@index([modelId])
+}
+
+model AiMessage {
+  id        Int           @id @default(autoincrement())
+  chatId    Int
+  chat      AiChat        @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  role      AiMessageRole
+  content   String        @default("")
+  reasoning String        @default("")
+  steps     Json(storage: jsonb)?
+  createdAt DateTime      @default(now()) @onCreate(now())
+
+  @@index([chatId])
 }

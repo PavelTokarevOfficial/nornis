@@ -60,6 +60,11 @@ export interface UpdateDocumentInput {
   endDate?: string
 }
 
+export interface MoveDocumentInput {
+  parentId: number
+  position: number
+}
+
 export interface DocumentTreeNode {
   document: DocumentSummary
   children: DocumentTreeNode[]

@@ -1,12 +1,19 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { ApiClient } from '~~/shared/api'
-import { createDocument, deleteDocument, listDocuments, updateDocument } from '../api/document.api'
+import {
+  createDocument,
+  deleteDocument,
+  listDocuments,
+  moveDocument,
+  updateDocument
+} from '../api/document.api'
 import { collectDocumentSubtreeIds } from './tree'
 import type {
   CreateDocumentInput,
   DocumentDetail,
   DocumentSummary,
+  MoveDocumentInput,
   UpdateDocumentInput
 } from './types'
 
@@ -32,6 +39,8 @@ export const useDocumentTreeStore = defineStore('document-tree', () => {
   const documents = ref<DocumentSummary[]>([])
   const loading = ref(false)
   const loaded = ref(false)
+  const documentReload = ref<{ documentId: number; revision: number } | null>(null)
+  let reloadRevision = 0
   let generation = 0
   let pendingLoad: Promise<void> | null = null
   let pendingSlug: string | null = null
@@ -126,6 +135,21 @@ export const useDocumentTreeStore = defineStore('document-tree', () => {
     return updated
   }
 
+  async function move(
+    api: ApiClient,
+    projectSlug: string,
+    documentId: number,
+    input: MoveDocumentInput
+  ): Promise<DocumentSummary[]> {
+    ensureProject(projectSlug)
+    const updated = await moveDocument(api, projectSlug, documentId, input)
+    if (slug.value === projectSlug) {
+      documents.value = updated.map(toSummary)
+      loaded.value = true
+    }
+    return updated
+  }
+
   async function remove(api: ApiClient, projectSlug: string, documentId: number): Promise<void> {
     ensureProject(projectSlug)
     await deleteDocument(api, projectSlug, documentId)
@@ -134,6 +158,11 @@ export const useDocumentTreeStore = defineStore('document-tree', () => {
 
   function findSummary(documentId: number): DocumentSummary | null {
     return documents.value.find((entry) => entry.id === documentId) ?? null
+  }
+
+  function requestDocumentReload(documentId: number): void {
+    reloadRevision += 1
+    documentReload.value = { documentId, revision: reloadRevision }
   }
 
   return {
@@ -146,7 +175,10 @@ export const useDocumentTreeStore = defineStore('document-tree', () => {
     removeSubtree,
     create,
     update,
+    move,
     remove,
-    findSummary
+    findSummary,
+    documentReload,
+    requestDocumentReload
   }
 })

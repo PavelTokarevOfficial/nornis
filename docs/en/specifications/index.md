@@ -36,6 +36,7 @@ VitePress automatically builds routes for nested files: `docs/ru/specifications/
 - [Authentication](./auth/) — accounts, sign-in, token refresh, sign-out and route protection.
 - [Projects](./projects/) — project workspaces, visibility, covers and members.
 - [Documents](./documents/) — project document tree, Markdown editor, autosave and document images.
+- [AI assistant](./ai/) — workspace AI chats, document tools, streaming and permissions.
 - [Profile](./profile/) — user profile area, information editing, avatars and password changes.
 
 ## Specification statuses

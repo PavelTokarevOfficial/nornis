@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronRight, MoreHorizontal, Pencil, Plus, Trash2 } from '@lucide/vue'
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import {
   allowedChildTypes,
   getDocumentDisplayTitle,
@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '~~/shared/ui'
+import { documentTreeDragKey } from '../model/useDocumentTree'
 
 const props = defineProps<{
   node: DocumentTreeNode
@@ -43,21 +44,75 @@ const icon = computed(() => getDocumentIcon(props.node.document))
 const title = computed(() => getDocumentDisplayTitle(props.node.document, t))
 const isSystem = computed(() => isSystemDocument(props.node.document))
 const canCreateChild = computed(() => allowedChildTypes(props.node.document).length > 0)
+
+const injectedDrag = inject(documentTreeDragKey)
+if (!injectedDrag) {
+  throw new Error('DocumentTree drag controller is not provided')
+}
+const drag = injectedDrag
+
+const canDrag = computed(() => drag.canDrag(props.node.document))
+const isDragging = computed(() => drag.isDragging(props.node.document.id))
+const dropIndicator = computed(() => drag.indicatorFor(props.node.document.id))
+const rowStateClass = computed(() => {
+  if (dropIndicator.value === 'inside') {
+    return 'border-primary bg-primary/10 text-sidebar-accent-foreground'
+  }
+  if (isActive.value) {
+    return 'border-transparent bg-sidebar-accent text-sidebar-accent-foreground'
+  }
+  return 'border-transparent hover:bg-sidebar-accent/60'
+})
+
+function onDragStart(event: DragEvent): void {
+  drag.onDragStart(event, props.node.document)
+}
+
+function onDragOver(event: DragEvent): void {
+  drag.onDragOver(event, props.node.document)
+}
+
+function onDrop(event: DragEvent): void {
+  drag.onDrop(event, props.node.document)
+}
+
+function onDragEnd(): void {
+  drag.onDragEnd()
+}
 </script>
 
 <template>
-  <li>
+  <li :data-document-id="node.document.id">
     <div
-      class="group/document flex items-center gap-0.5 rounded-md pr-0.5"
-      :class="
-        isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/60'
-      "
+      class="group/document relative flex items-center gap-0.5 rounded-md border pr-0.5"
+      :class="[
+        rowStateClass,
+        isDragging ? 'opacity-50' : '',
+        canDrag ? 'cursor-grab active:cursor-grabbing' : ''
+      ]"
       :style="{ paddingLeft: `${8 + depth * 16}px` }"
+      :draggable="canDrag"
+      :title="canDrag ? t('documents.tree.drag') : undefined"
+      @dragstart="onDragStart"
+      @dragover="onDragOver"
+      @drop="onDrop"
+      @dragend="onDragEnd"
     >
+      <span
+        v-if="dropIndicator === 'before'"
+        class="pointer-events-none absolute inset-x-1 -top-0.5 h-0.5 rounded-full bg-primary"
+        aria-hidden="true"
+      />
+      <span
+        v-if="dropIndicator === 'after'"
+        class="pointer-events-none absolute inset-x-1 -bottom-0.5 h-0.5 rounded-full bg-primary"
+        aria-hidden="true"
+      />
       <NuxtLink
         :to="localePath(`/app/project/${slug}/docs/${node.document.id}`)"
         class="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-sm"
         :aria-current="isActive ? 'page' : undefined"
+        draggable="false"
       >
         <span v-if="!isSystem" aria-hidden="true">{{ icon }}</span>
         <span class="truncate">{{ title }}</span>
@@ -86,10 +141,7 @@ const canCreateChild = computed(() => allowedChildTypes(props.node.document).len
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-48">
-          <DropdownMenuItem
-            v-if="canCreateChild"
-            @select="emit('createChild', node.document.id)"
-          >
+          <DropdownMenuItem v-if="canCreateChild" @select="emit('createChild', node.document.id)">
             <Plus />
             {{ t('documents.tree.createChild') }}
           </DropdownMenuItem>

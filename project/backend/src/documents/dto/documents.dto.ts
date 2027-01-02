@@ -93,6 +93,18 @@ export class UpdateDocumentDto {
   endDate?: string;
 }
 
+export class MoveDocumentDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  parentId!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  position!: number;
+}
+
 export class UploadDocumentImageDto {
   @Transform(toNumber)
   @IsInt()

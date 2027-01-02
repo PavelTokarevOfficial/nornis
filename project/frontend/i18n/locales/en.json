@@ -241,6 +241,7 @@
       "expand": "Expand",
       "collapse": "Collapse",
       "actions": "Document actions",
+      "drag": "Drag to move",
       "createChild": "Create subdocument",
       "rename": "Rename",
       "delete": "Delete"
@@ -301,7 +302,9 @@
       "backToProject": "Back to project",
       "systemProtected": "Built-in sections cannot be renamed, moved or deleted.",
       "typeNotAllowed": "This document type cannot be placed here.",
-      "datesInvalid": "Check the dates: stories and events require both dates, and the end date cannot be earlier than the start date."
+      "datesInvalid": "Check the dates: stories and events require both dates, and the end date cannot be earlier than the start date.",
+      "move": "Could not move the document. Try again.",
+      "moveInvalid": "A document cannot be moved into itself or its own subtree."
     },
     "page": {
       "readOnly": "Read only",
@@ -414,6 +417,122 @@
       "label": "Plot navigation",
       "previous": "Previous",
       "next": "Next"
+    }
+  },
+  "ai": {
+    "open": "AI assistant",
+    "close": "Close AI assistant",
+    "title": "AI assistant",
+    "newChat": "New chat",
+    "backToChats": "Back to chats",
+    "stop": "Stop generation",
+    "send": "Send",
+    "chats": {
+      "untitled": "New chat",
+      "emptyTitle": "No chats yet",
+      "emptyDescription": "Create a chat to ask the AI to create or edit project documents.",
+      "loading": "Loading chats…",
+      "loadError": "Could not load chats.",
+      "retry": "Retry"
+    },
+    "delete": {
+      "actionFor": "Delete chat “{title}”",
+      "title": "Delete chat?",
+      "description": "The chat “{title}” will be deleted. Project documents are not affected.",
+      "submit": "Delete",
+      "deleting": "Deleting…"
+    },
+    "context": {
+      "current": "Current document: {title}"
+    },
+    "empty": {
+      "title": "What should we create?",
+      "description": "Ask the AI to build a world, write a story or edit the open document. It can create, update and delete project documents right from the chat."
+    },
+    "messages": {
+      "loading": "Loading messages…",
+      "loadError": "Could not load messages.",
+      "retry": "Retry",
+      "thinking": "AI is working…"
+    },
+    "reasoning": {
+      "title": "Reasoning",
+      "active": "Thinking…"
+    },
+    "composer": {
+      "placeholder": "Describe what to create or change…"
+    },
+    "model": {
+      "label": "Model",
+      "placeholder": "Select a model",
+      "loading": "Loading models…",
+      "empty": "No models available"
+    },
+    "tools": {
+      "list_documents": {
+        "running": "Reading documents…",
+        "done": "Documents read",
+        "error": "Could not read documents"
+      },
+      "get_document": {
+        "running": "Reading “{title}”…",
+        "done": "Read “{title}”",
+        "error": "Could not read “{title}”"
+      },
+      "create_document": {
+        "running": "Creating “{title}”…",
+        "done": "Created “{title}”",
+        "error": "Could not create “{title}”"
+      },
+      "update_document": {
+        "running": "Updating “{title}”…",
+        "done": "Updated “{title}”",
+        "error": "Could not update “{title}”"
+      },
+      "delete_document": {
+        "running": "Deleting “{title}”…",
+        "done": "Deleted “{title}”",
+        "error": "Could not delete “{title}”"
+      },
+      "unknown": {
+        "running": "Working…",
+        "done": "Action completed",
+        "error": "Action failed"
+      }
+    },
+    "toolErrors": {
+      "document_not_found": "Document not found.",
+      "document_parent_not_found": "Parent document not found.",
+      "document_parent_required": "A parent section is required.",
+      "document_system_protected": "Built-in sections cannot be modified this way.",
+      "document_type_not_allowed": "This document type is not allowed here.",
+      "document_dates_invalid": "Check the document dates.",
+      "edit_forbidden": "You do not have permission to edit this project.",
+      "validation_failed": "Invalid tool arguments.",
+      "unknown": "The action failed."
+    },
+    "errors": {
+      "network": "Could not reach the server. Try again.",
+      "editForbidden": "You do not have permission to use AI in this project.",
+      "projectNotFound": "Project not found.",
+      "chatNotFound": "Chat not found or already deleted.",
+      "notConfigured": "AI is not configured. Ask the administrator to set PROXYAPI_API_KEY.",
+      "modelNotFound": "Model not found.",
+      "modelNotConfigured": "AI model is not configured. Run the seeder.",
+      "providerUnavailable": "Could not reach the AI provider. Try again.",
+      "providerError": "The AI provider returned an error. Try again.",
+      "toolLimit": "The AI reached the tool step limit. Try a narrower request.",
+      "emptyResponse": "The AI returned an empty response.",
+      "validation": "Check the message and try again.",
+      "stream": "The response stream was interrupted. Try again.",
+      "loadChats": "Could not load chats.",
+      "loadModels": "Could not load models.",
+      "loadMessages": "Could not load messages.",
+      "createChat": "Could not create a chat.",
+      "updateModel": "Could not select the model.",
+      "deleteChat": "Could not delete the chat.",
+      "send": "Could not send the message.",
+      "generic": "Could not complete the AI request."
     }
   },
   "profile": {

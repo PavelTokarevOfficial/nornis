@@ -10,7 +10,7 @@ A project needs structured Markdown content for world sections, characters, plac
 
 The feature applies to backend `documents` and `projects` modules, which use `storage` and `prisma`; Prisma enums `DocumentType` and `DocumentSystemKey` and models `Document` and `DocumentImage`; frontend route `/app/project/:slug/docs/:documentId`, page slice `document`, entity `entities/document`, and document tree in `widgets/project-shell`; dependency `@milkdown/crepe` with `@milkdown/kit`; localized Russian and English strings.
 
-Wiki-links, backlink graph, AI context, MCP integration, drag-and-drop reordering, revision history and separate folders are out of scope. Document types restrict nesting through the project hierarchy, `SECTION` is reserved for built-in root sections, and `RULE` is removed. `STORY` and `EVENT` documents carry mandatory date ranges and are ordered chronologically inside the Plot subtree. Every project has three built-in root sections that organize its documents. External image URLs are not uploaded by Nornis.
+Wiki-links, backlink graph, MCP integration, revision history and separate folders are out of scope. The workspace AI assistant is described in [AI workspace chats](../ai/ai-chats). Document types restrict nesting through the project hierarchy, `SECTION` is reserved for built-in root sections, and `RULE` is removed. `STORY` and `EVENT` documents carry mandatory date ranges and are ordered chronologically inside the Plot subtree. Every project has three built-in root sections that organize its documents. External image URLs are not uploaded by Nornis.
 
 ## Requirements
 
@@ -25,7 +25,7 @@ Wiki-links, backlink graph, AI context, MCP integration, drag-and-drop reorderin
 | `PLOT` | Сюжет | Plot | `2` |
 
 - Built-in sections MUST be `SECTION` documents with `parentId = null` and `type = 'SECTION'`. They MUST be created atomically when the project is created. The migration for existing projects MUST reuse matching root sections when available and MUST insert any missing sections. `systemKey` MUST be unique within a project.
-- Built-in section titles MUST be localized in the UI from `systemKey`; stored titles provide the default Russian labels. Built-in sections MUST NOT be renamed, moved, type-changed, icon-changed or deleted. Their Markdown content MUST remain editable by users with edit access.
+- Built-in section titles MUST be localized in the UI from `systemKey`; stored titles provide the default Russian labels. Built-in sections MUST NOT be renamed, moved, type-changed, icon-changed, date-changed or deleted. Their Markdown content MUST remain editable by users with edit access.
 - The document API MUST NOT allow creating root documents. Every new document MUST be created inside an existing document or built-in section by passing `parentId`.
 
 | Type | Russian label | English label | Default icon |
@@ -57,6 +57,9 @@ Wiki-links, backlink graph, AI context, MCP integration, drag-and-drop reorderin
 - The expand/collapse chevron MUST be placed to the right of the document title for all nodes. Built-in system sections MUST hide their icons in the sidebar tree only; their icons MUST remain visible on the document page.
 - Document tree nodes MUST be ordered by `position` ascending, then by `id` ascending, except that siblings inside the `PLOT` subtree MUST be ordered chronologically: dated `STORY` and `EVENT` siblings first by `startDate` ascending with `id` tie-break, followed by `NOTE` siblings by `position` ascending then `id` ascending. Expand and collapse controls MUST be shown for nodes with children.
 - The sidebar MUST NOT offer creating root documents. For users with edit access, every node that permits at least one child type MUST offer creating a child document; non-system documents MUST also offer rename and delete, while built-in sections MUST NOT offer rename or delete. Users without edit access MUST NOT see these actions.
+- Users with edit access MUST be able to move non-system documents by drag-and-drop in the sidebar. Dropping a document onto a valid target document MUST move it inside that target as the last child; dropping before or after a sibling MUST place it at that position under the same parent. Built-in sections MUST NOT be draggable, but MAY accept drops of allowed child types. Users without edit access MUST NOT be able to drag documents or see drop indicators.
+- A drag-and-drop move MUST preserve the document type, dates and subtree and MUST be validated against the allowed child hierarchy, self and descendant targets, missing parents and built-in section protection. In the `PLOT` subtree dated `STORY` and `EVENT` documents remain chronologically ordered, so position-based before/after reordering MUST NOT be offered for dated siblings there; active drop targets MUST show before, after or inside feedback and invalid targets MUST NOT accept a drop.
+- A successful move MUST replace cached document summaries with normalized sibling positions and update the tree. A failed move MUST show a localized error and keep the tree unchanged.
 - Creating a document MUST require a valid parent, accept a title, a type chosen only from the types allowed for that parent, optional icon and, for `STORY` and `EVENT`, mandatory `startDate` and `endDate`, append the document after the last sibling (`max position + 1`, starting at `0`), expand the parent when applicable and navigate to the new document. Creating inside a built-in section MUST be allowed where the hierarchy permits the selected type.
 - Deleting a document MUST require explicit confirmation and MUST NOT be allowed for built-in sections. Deleting a user document MUST remove the document, all descendant documents and their images, and MUST navigate to the project page when the deleted subtree contains the active document. Failures MUST show a localized error and keep the tree unchanged.
 - Document routes MUST be `/app/project/:slug/docs/:documentId` with localized variants under `/en/app`. Project pages MUST keep the no-header project sidebar with the document tree.
@@ -64,7 +67,7 @@ Wiki-links, backlink graph, AI context, MCP integration, drag-and-drop reorderin
 - The document page MUST show the document icon, localized title, localized type badge, the date range for `STORY` and `EVENT`, read-only badge when the user cannot edit, save status when the user can edit, and a document properties action for non-system documents when the user has edit access.
 - The document page MUST show loading, not-found and error states. Missing or inaccessible projects and documents MUST show the localized not-found state with a link back to the project; invalid document ids MUST be treated as not found. Load failures MUST offer retry.
 - Document properties MUST allow editing the title, type, icon and, for `STORY` and `EVENT`, mandatory date range for non-system documents; the type selector MUST offer only types valid for the parent context and existing children; built-in sections MUST NOT show the properties action. Create, rename and properties forms MUST validate with `zod` schemas, use shadcn-vue form components and show localized validation and API errors.
-- Read access MUST be granted to every user who can access the project. Create, update, delete and image upload MUST be allowed only to the project owner and members with `EDIT` permission. `READ` members and public non-member users MUST see documents in read-only mode with no edit actions, no autosave and no mutation requests.
+- Read access MUST be granted to every user who can access the project. Create, update, move, delete and image upload MUST be allowed only to the project owner and members with `EDIT` permission. `READ` members and public non-member users MUST see documents in read-only mode with no edit actions, no dragging, no autosave and no mutation requests.
 - The Markdown editor MUST use Milkdown/Crepe, loaded lazily with its common, light and dark styles when the document page mounts. The editor MUST use Markdown as the canonical content format and MUST preserve the loaded Markdown while content is unchanged.
 - The editor MUST follow the application light/dark theme, locale and read-only state. Localized Crepe labels MUST exist in Russian and English. Editor feature toggles `TopBar`, `AI`, `Mdx` and `Mermaid` MUST be disabled; image blocks MUST be non-resizable with a maximum display width of 720 and maximum display height of 540.
 - Content edits MUST autosave after a 1000 ms debounce using `PATCH`. The save status MUST show "Saving… / Сохранение…", "Saved / Сохранено" and an error state with retry. `Cmd/Ctrl+S` MUST prevent the browser save dialog and save immediately. Pending edits MUST be flushed when navigating between documents and best-effort on page unmount.
@@ -89,6 +92,14 @@ Wiki-links, backlink graph, AI context, MCP integration, drag-and-drop reorderin
 9. Switch to another document link in the sidebar. The project sidebar and page shell stay mounted while the editor shows the selected document.
 10. Open a `STORY` or `EVENT` in the Plot subtree and use the bottom previous/next buttons to move through all stories and events chronologically; at the first and last document the corresponding button is disabled.
 
+### Move and reorder documents
+
+1. As the owner or an `EDIT` member, drag a non-system document by its sidebar row. The drag source is dimmed and valid drop targets show an inside highlight or a before/after line.
+2. Drop the document before or after a sibling to reorder it under the same parent, or drop it onto a valid parent document to move it inside as the last child. The client sends `PATCH /api/projects/:slug/documents/:documentId/move` and replaces the tree with the normalized summaries returned by the server.
+3. Built-in sections cannot be dragged; dragging them is disabled. They remain valid drop targets for allowed child types.
+4. In the Plot subtree, notes can be reordered within their parent, while dated stories and events stay in chronological order and do not offer before/after position drops. A dated document can still be dropped inside a valid parent.
+5. Dropping onto an invalid target, into the dragged document itself or into its subtree is ignored. If the server rejects a move, the sidebar shows a localized error and keeps the previous tree.
+
 ### Insert an image
 
 1. In an editable document, insert an image from the editor image block, paste it or drop it into the editor.
@@ -100,26 +111,27 @@ Wiki-links, backlink graph, AI context, MCP integration, drag-and-drop reorderin
 ### Read-only access
 
 1. Sign in as a `READ` member of a private project or any authenticated user opening a public project.
-2. The sidebar shows the document tree without create, rename or delete actions.
-3. Opening a document shows the content with a read-only badge; editing is disabled and no save requests are sent.
+2. The sidebar shows the document tree without create, rename or delete actions; document rows are not draggable and do not accept drops.
+3. Opening a document shows the content with a read-only badge; editing is disabled and no save or move requests are sent.
 
 ### Errors and edge cases
 
 - Unknown project slug or inaccessible private project: `project_not_found`.
 - Unknown document id or document from another project: `document_not_found`.
 - Creating a document without `parentId`: `document_parent_required`.
-- Missing parent document or parent from another project: `document_parent_not_found`.
-- Accessible project without edit rights on a mutation: `edit_forbidden`.
-- Type not allowed in the parent context, `SECTION` creation/change, or type change incompatible with existing children: `document_type_not_allowed`.
+- Missing parent document or move target parent, including a parent from another project: `document_parent_not_found`.
+- Moving a document into itself or one of its descendants: `document_move_invalid`.
+- Accessible project without edit rights on a mutation, including moving a document: `edit_forbidden`.
+- Type not allowed in the parent context, during a move, on `SECTION` creation/change, or on a type change incompatible with existing children: `document_type_not_allowed`.
 - Missing, malformed or inverted dates, dates on a type other than `STORY`/`EVENT`, or a type change to `STORY`/`EVENT` without dates: `document_dates_invalid` (invalid `YYYY-MM-DD` request syntax may also fail body validation with `validation_failed`).
-- Renaming, moving, changing type, icon or dates, or deleting a built-in section: `document_system_protected`.
+- Renaming, moving, type-changing, icon-changing or date-changing, or deleting a built-in section: `document_system_protected`.
 - Missing image row, missing S3 object or image from an inaccessible project: `document_image_not_found`.
 - Unsupported or empty image: `invalid_document_image_type`.
 - Image larger than 5 MB: `document_image_too_large` or multipart limit error `payload_too_large`; both return HTTP `413`.
 
 ## Business logic
 
-### Built-in sections, tree, ordering and deletion
+### Built-in sections, tree, ordering, moving and deletion
 
 - Documents are stored as an adjacency list using `parentId`; there is no separate folder table.
 - Root documents have `parentId = null` and are reserved for the three built-in sections. The API MUST reject creating documents without `parentId` with `document_parent_required`.
@@ -128,8 +140,11 @@ Wiki-links, backlink graph, AI context, MCP integration, drag-and-drop reorderin
 - A new document receives `position` equal to the maximum sibling position plus one, or `0` when no siblings exist. It MUST be created with a valid `parentId`; missing `parentId` returns `document_parent_required`, and a parent that does not exist in the project returns `document_parent_not_found`.
 - Built-in sections reject title, type, icon and date updates and deletion with `document_system_protected`. Content-only updates remain allowed for edit users. `systemKey` is server-managed and not accepted in API request bodies.
 - Sibling order is deterministic: `position` ascending, then `id` ascending. Inside the `PLOT` subtree, dated `STORY`/`EVENT` siblings are ordered by `startDate` ascending with `id` tie-break, followed by `NOTE` siblings using `position` then `id`. The client builds the tree from the flat list and sorts sibling lists with the same rule. A document whose parent is not present in the list is shown as a root.
+- Moving a document updates its `parentId` and `position` in one database transaction. The backend removes the document from its old sibling order, clamps the requested `position` to `0..targetSiblingCount`, inserts it into the target sibling list, and rewrites the old and target sibling positions as contiguous `0..n-1` values ordered by `position` then `id`. The move endpoint returns the full updated `DocumentSummary[]` so the client can replace cached summaries in one step.
+- Moves reject built-in sections with `document_system_protected`, missing or foreign target parents with `document_parent_not_found`, self or descendant targets with `document_move_invalid`, and type-incompatible target parents with `document_type_not_allowed`. The document type, dates and descendants remain unchanged. In the `PLOT` subtree `position` does not override chronological ordering of dated `STORY`/`EVENT` documents, so the sidebar does not offer before/after drops for dated siblings.
+- The sidebar drag controller only allows edit users to drag non-system documents and computes valid drop zones: before/after a sibling when the target parent accepts the dragged type and the siblings are not chronologically ordered in `PLOT`, or inside a target when `allowedChildTypes(target)` contains the dragged type and the target is not the dragged document or its descendant. Drop feedback marks the source as dimmed, highlights a valid inside target or draws a before/after line, and failed moves display a localized error without changing the tree.
 - Deleting a non-system document removes the entire subtree through database cascade deletes (`Document.parent` and `DocumentImage.document`). Before deleting, the backend collects storage keys of all images in the subtree, deletes the document and then deletes each S3 object; S3 deletion failures are logged and do not fail the request.
-- Document tree state is cached in the `document-tree` Pinia store per project slug. Creating, updating and deleting documents update cached summaries immediately on success. The sidebar renders localized titles for built-in sections from `systemKey`.
+- Document tree state is cached in the `document-tree` Pinia store per project slug. Creating, updating, moving and deleting documents update cached summaries immediately on success; a move replaces the full cached list with the normalized response. The sidebar renders localized titles for built-in sections from `systemKey`.
 
 Project creation provisioning and existing-project backfill:
 
@@ -162,8 +177,17 @@ flowchart TD
     Parent -- No --> ParentError["400 document_parent_required or 404 document_parent_not_found"]
     Parent -- Yes --> Hierarchy{"Type and dates valid for parent?"}
     Hierarchy -- No --> HierarchyError["400 document_type_not_allowed or document_dates_invalid"]
-    Hierarchy -- Yes --> AllowedEdit["Allow create, content update, delete and image upload"]
+    Hierarchy -- Yes --> AllowedEdit["Allow create, content or move update, delete and image upload"]
     Target -- Content update --> AllowedEdit
+    Target -- Move --> MoveSystem{"Built-in section?"}
+    MoveSystem -- Yes --> Protected
+    MoveSystem -- No --> MoveParent{"Target parent found?"}
+    MoveParent -- No --> ParentError
+    MoveParent -- Yes --> MoveCycle{"Move into self or descendant?"}
+    MoveCycle -- Yes --> MoveError["400 document_move_invalid"]
+    MoveCycle -- No --> MoveType{"Type allowed in target parent?"}
+    MoveType -- No --> HierarchyError
+    MoveType -- Yes --> AllowedEdit
     Target -- Metadata update or delete --> System{"Built-in section?"}
     System -- Yes --> Protected["403 document_system_protected"]
     System -- No --> Metadata{"Type change valid for parent and children?"}
@@ -201,7 +225,7 @@ flowchart TD
 - Project access is resolved through `ProjectsRepository` and the project access rules in [Project workspaces](../projects/project-workspaces).
 - `PUBLIC` projects are readable by every authenticated user; `PRIVATE` projects are readable only by the owner and members.
 - `canEdit` is true for the owner and for members whose stored permission is `EDIT`. It is false for `READ` members and public non-members.
-- `listDocuments`, `getDocument` and `getImage` require project read access. `createDocument`, `updateDocument`, `deleteDocument` and `uploadImage` require edit access.
+- `listDocuments`, `getDocument` and `getImage` require project read access. `createDocument`, `updateDocument`, `moveDocument`, `deleteDocument` and `uploadImage` require edit access.
 - Image serving resolves the owning project from the image row and checks project read access. Missing images and inaccessible projects both return `document_image_not_found` to avoid revealing existence.
 - Document metadata and content from another project are not reachable through a project-scoped document route.
 
@@ -278,7 +302,7 @@ sequenceDiagram
 
 ## API contracts
 
-The base path is `/api`. All endpoints require bearer authentication and use the shared error envelope. Document list, detail, create, update and delete are scoped by project slug. Path parameters `:documentId` and `:imageId` are integer path parameters.
+The base path is `/api`. All endpoints require bearer authentication and use the shared error envelope. Document list, detail, create, update, move and delete are scoped by project slug. Path parameters `:documentId` and `:imageId` are integer path parameters.
 
 | Method | Path | Access | Request | Success |
 | --- | --- | --- | --- | --- |
@@ -286,6 +310,7 @@ The base path is `/api`. All endpoints require bearer authentication and use the
 | `POST` | `/api/projects/:slug/documents` | Project edit | `{ "title": string, "type"?: DocumentType, "icon"?: string \| null, "parentId": integer, "startDate"?: "YYYY-MM-DD", "endDate"?: "YYYY-MM-DD" }` | `201` with `DocumentDetail` |
 | `GET` | `/api/projects/:slug/documents/:documentId` | Project read | None | `200` with `DocumentDetail` |
 | `PATCH` | `/api/projects/:slug/documents/:documentId` | Project edit | Any of `title`, `content`, `type`, `icon`, `startDate`, `endDate`; metadata and date fields rejected for built-in sections | `200` with `DocumentDetail` |
+| `PATCH` | `/api/projects/:slug/documents/:documentId/move` | Project edit | `{ "parentId": integer, "position": integer }` | `200` with normalized `DocumentSummary[]` |
 | `DELETE` | `/api/projects/:slug/documents/:documentId` | Project edit | None | `204` with an empty body |
 | `POST` | `/api/projects/:slug/document-images` | Project edit | `multipart/form-data` with `file` and `documentId` | `201` with `DocumentImageInfo` |
 | `GET` | `/api/document-images/:imageId` | Project read | None | `200` with image bytes |
@@ -297,10 +322,11 @@ The base path is `/api`. All endpoints require bearer authentication and use the
 | `400` | `validation_failed` | Request body, path or multipart fields fail validation |
 | `400` | `invalid_document_image_type` | Image is empty or its MIME type is not PNG, JPEG, WebP or GIF |
 | `400` | `document_parent_required` | Creating a document without `parentId` |
-| `400` | `document_type_not_allowed` | Type is not allowed for the parent, `SECTION` is requested, or a type change conflicts with existing children |
+| `400` | `document_move_invalid` | Moving a document into itself or one of its descendants |
+| `400` | `document_type_not_allowed` | Type is not allowed for the parent, during a move, on `SECTION` creation/change, or when a type change conflicts with existing children |
 | `400` | `document_dates_invalid` | Mandatory dates are missing for `STORY`/`EVENT`, dates are invalid or inverted, or dates are supplied for another type |
 | `401` | Shared auth errors | Missing, invalid or expired bearer credentials |
-| `403` | `edit_forbidden` | Accessible project requires edit rights for the mutation |
+| `403` | `edit_forbidden` | Accessible project requires edit rights for the mutation, including moving a document |
 | `403` | `document_system_protected` | Renaming, moving, changing type, icon or dates, or deleting a built-in section |
 | `404` | `project_not_found` | Project does not exist or is private without access |
 | `404` | `document_not_found` | Document does not exist in the project |
@@ -444,6 +470,7 @@ erDiagram
 
 - Create document: `title` is required, trimmed, non-empty and at most 200 characters; `type` is optional `DocumentType`; `icon` is optional string trimmed and at most 32 characters; `startDate` and `endDate` are optional `YYYY-MM-DD` strings; `parentId` is required integer at least 1. Unknown fields are rejected. `RULE` and `SECTION` are rejected (`validation_failed` for `RULE`, `document_type_not_allowed` for `SECTION`).
 - Update document: `title`, `content`, `type`, `icon`, `startDate` and `endDate` are optional. `title` is trimmed, non-empty and at most 200 characters; `content` is a string at most 1,000,000 characters; `type` is a `DocumentType`; `icon` is a string at most 32 characters; dates use `YYYY-MM-DD`. Empty or whitespace-only `icon` becomes `null`. Unknown fields are rejected. An update without changes returns the current detail unchanged. For built-in sections, any `title`, `type`, `icon`, `startDate` or `endDate` field returns `document_system_protected`; content-only updates are allowed. `STORY`/`EVENT` require both dates, other types reject dates, and changing away from `STORY`/`EVENT` clears stored dates.
+- Move document: `parentId` and `position` are required integers with `parentId >= 1` and `position >= 0`. The requested position is clamped to the target sibling count. Unknown fields are rejected with `validation_failed`; built-in documents are rejected with `document_system_protected` before target validation, and self or descendant targets are rejected with `document_move_invalid`.
 - Upload image: `documentId` is required integer at least 1; `file` is required and limited to 5 MB and one file. Allowed MIME types are `image/png`, `image/jpeg`, `image/webp` and `image/gif`.
 
 ## Acceptance criteria
@@ -453,6 +480,7 @@ erDiagram
 - Edit users can create child documents only where the parent allows the selected type, with title, optional icon and mandatory dates for `STORY`/`EVENT`; rename and edit properties of non-system documents with allowed types and dates; and delete non-system documents only after confirmation. Built-in sections offer only child creation and reject metadata/date changes and deletion with `document_system_protected`. Read-only users see no edit actions, and mutations return `edit_forbidden` for them.
 - Hierarchy and date rules are enforced by the backend and mirrored in the UI: incompatible parent/child types or type changes return `document_type_not_allowed`, missing or invalid dates return `document_dates_invalid`, and dates are hidden for non-dated types. Plot siblings sort chronologically and `STORY`/`EVENT` pages include chronological previous/next navigation with edge buttons disabled.
 - Document creation requires `parentId`, appends after siblings, rejects invalid titles, missing parents and root creation, and navigates to the new document page. Deleting a document cascades descendants and images, removes stored S3 objects best-effort and leaves the project page when the active document was deleted.
+- Edit users can move non-system documents by drag-and-drop in the sidebar: reordering before or after a sibling, reparenting inside a valid target as the last child, and dragging onto built-in sections where the hierarchy allows it. Built-in sections cannot be dragged; read-only users cannot drag or see drop indicators. Moves preserve document type, dates and subtree, normalize sibling positions transactionally and return the updated summaries; invalid targets are ignored and server failures show a localized error with the tree unchanged. Dated `STORY`/`EVENT` siblings in `PLOT` remain chronologically ordered and do not offer positional before/after drops.
 - Document page route `/app/project/:slug/docs/:documentId` loads the document and its project, shows loading, error, not-found and read-only states, and displays localized type, icon, title and save status. Switching documents in the same project keeps the project shell and page component mounted without a full-page loading flash.
 - Milkdown/Crepe is lazy-loaded, follows theme, locale and read-only state, preserves Markdown source while unchanged, disables TopBar, AI, Mdx and Mermaid features, and destroys on unmount.
 - Edits autosave after 1000 ms, show saving/saved/error statuses, save immediately on `Cmd/Ctrl+S`, retry after errors, flush pending changes on document navigation and unmount, and never send autosave requests in read-only mode.

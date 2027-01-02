@@ -80,6 +80,17 @@ const ruSidebar = [
         ]
       },
       {
+        text: 'ИИ-ассистент',
+        link: '/specifications/ai/',
+        collapsed: false,
+        items: [
+          {
+            text: 'ИИ-чаты рабочего пространства',
+            link: '/specifications/ai/ai-chats'
+          }
+        ]
+      },
+      {
         text: 'Профиль',
         link: '/specifications/profile/',
         collapsed: false,
@@ -176,6 +187,17 @@ const enSidebar = [
           {
             text: 'Project documents',
             link: '/en/specifications/documents/documents'
+          }
+        ]
+      },
+      {
+        text: 'AI assistant',
+        link: '/en/specifications/ai/',
+        collapsed: false,
+        items: [
+          {
+            text: 'AI workspace chats',
+            link: '/en/specifications/ai/ai-chats'
           }
         ]
       },
