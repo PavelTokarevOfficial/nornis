@@ -20,10 +20,10 @@ interface DocumentSummaryBody {
   id: number;
   projectId: number;
   parentId: number | null;
+  sectionKey: string | null;
   position: number;
   type: string;
   systemKey: string | null;
-  icon: string | null;
   title: string;
   startDate: string | null;
   endDate: string | null;
@@ -168,9 +168,9 @@ describe('Documents (e2e)', () => {
     slug: string,
     data: {
       title: string;
-      parentId: number;
+      parentId?: number;
+      sectionKey?: string;
       type?: string;
-      icon?: string | null;
       startDate?: string;
       endDate?: string;
     },
@@ -181,6 +181,10 @@ describe('Documents (e2e)', () => {
       .send(data)
       .expect(201);
     return response.body as DocumentDetailBody;
+  }
+
+  async function allSections(projectId: number) {
+    return prisma.client.orm.public.ProjectSection.where({ projectId }).all();
   }
 
   beforeAll(async () => {
@@ -229,7 +233,7 @@ describe('Documents (e2e)', () => {
     expectError(response.body, 401, 'missing_credentials');
   });
 
-  it('provisions built-in sections and manages documents inside them', async () => {
+  it('exposes virtual built-in sections and manages documents inside them', async () => {
     const owner = await createUser();
     const project = await createProject(owner.token, {
       title: `Tree ${randomUUID().slice(0, 6)}`,
@@ -237,61 +241,98 @@ describe('Documents (e2e)', () => {
 
     const initial = await listDocuments(owner.token, project.slug);
     expect(initial).toHaveLength(3);
+    expect(initial.map((entry) => entry.id)).toEqual([-1, -2, -3]);
     expect(initial).toEqual([
       expect.objectContaining({
+        id: -1,
         projectId: project.id,
         parentId: null,
+        sectionKey: null,
         position: 0,
         type: 'SECTION',
         systemKey: 'PROJECT_DESCRIPTION',
         title: 'Описание проекта',
       }),
       expect.objectContaining({
+        id: -2,
         projectId: project.id,
         parentId: null,
+        sectionKey: null,
         position: 1,
         type: 'SECTION',
         systemKey: 'ENVIRONMENT',
         title: 'Окружение',
       }),
       expect.objectContaining({
+        id: -3,
         projectId: project.id,
         parentId: null,
+        sectionKey: null,
         position: 2,
         type: 'SECTION',
         systemKey: 'PLOT',
         title: 'Сюжет',
       }),
     ]);
+
+    const storedDocuments = await prisma.client.orm.public.Document.where({
+      projectId: project.id,
+    }).all();
+    expect(storedDocuments).toEqual([]);
+    expect(await allSections(project.id)).toEqual([]);
+
     const description = systemSection(initial, 'PROJECT_DESCRIPTION');
     const environment = systemSection(initial, 'ENVIRONMENT');
     const plot = systemSection(initial, 'PLOT');
 
+    const virtualDetail = await request(app.getHttpServer())
+      .get(`/api/projects/${project.slug}/documents/${description.id}`)
+      .set(auth(owner.token))
+      .expect(200);
+    expect(virtualDetail.body).toMatchObject({
+      id: -1,
+      type: 'SECTION',
+      systemKey: 'PROJECT_DESCRIPTION',
+      content: '',
+      parentId: null,
+      sectionKey: null,
+    });
+    expect(await allSections(project.id)).toEqual([]);
+
+    const noContentPatch = await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/documents/${description.id}`)
+      .set(auth(owner.token))
+      .send({})
+      .expect(200);
+    expect(noContentPatch.body).toMatchObject({ id: -1, content: '' });
+    expect(await allSections(project.id)).toEqual([]);
+
     const child = await createDocument(owner.token, project.slug, {
       title: '  Заметка  ',
-      parentId: description.id,
+      sectionKey: description.systemKey!,
       type: 'NOTE',
-      icon: '📝',
     });
     expect(child).toMatchObject({
-      parentId: description.id,
+      parentId: null,
+      sectionKey: 'PROJECT_DESCRIPTION',
       position: 0,
       type: 'NOTE',
       systemKey: null,
-      icon: '📝',
       title: 'Заметка',
       content: '',
       startDate: null,
       endDate: null,
     });
+    expect(child).not.toHaveProperty('icon');
 
     const timeline = await createDocument(owner.token, project.slug, {
       title: 'Вселенная',
-      parentId: environment.id,
+      sectionKey: environment.systemKey!,
       type: 'TIMELINE',
     });
     expect(timeline).toMatchObject({
-      parentId: environment.id,
+      parentId: null,
+      sectionKey: 'ENVIRONMENT',
       position: 0,
       type: 'TIMELINE',
       systemKey: null,
@@ -301,13 +342,12 @@ describe('Documents (e2e)', () => {
       title: 'Татуин',
       parentId: timeline.id,
       type: 'PLANET',
-      icon: '🪐',
     });
     expect(planet).toMatchObject({
       parentId: timeline.id,
+      sectionKey: null,
       position: 0,
       type: 'PLANET',
-      icon: '🪐',
     });
 
     const grandchild = await createDocument(owner.token, project.slug, {
@@ -316,6 +356,7 @@ describe('Documents (e2e)', () => {
     });
     expect(grandchild).toMatchObject({
       parentId: planet.id,
+      sectionKey: null,
       position: 0,
       type: 'NOTE',
       systemKey: null,
@@ -325,13 +366,14 @@ describe('Documents (e2e)', () => {
 
     const story = await createDocument(owner.token, project.slug, {
       title: 'Сюжетная линия',
-      parentId: plot.id,
+      sectionKey: plot.systemKey!,
       type: 'STORY',
       startDate: '2026-01-01',
       endDate: '2026-01-10',
     });
     expect(story).toMatchObject({
-      parentId: plot.id,
+      parentId: null,
+      sectionKey: 'PLOT',
       position: 0,
       type: 'STORY',
       systemKey: null,
@@ -346,12 +388,37 @@ describe('Documents (e2e)', () => {
       .expect(400);
     expectError(rootCreate.body, 400, 'document_parent_required');
 
+    const bothTargets = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/documents`)
+      .set(auth(owner.token))
+      .send({
+        title: 'Both',
+        parentId: timeline.id,
+        sectionKey: 'ENVIRONMENT',
+      })
+      .expect(400);
+    expectError(bothTargets.body, 400, 'document_parent_invalid');
+
+    const negativeParent = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/documents`)
+      .set(auth(owner.token))
+      .send({ title: 'Virtual parent', parentId: description.id })
+      .expect(400);
+    expectError(negativeParent.body, 400, 'validation_failed');
+
     const missingParent = await request(app.getHttpServer())
       .post(`/api/projects/${project.slug}/documents`)
       .set(auth(owner.token))
       .send({ title: 'Orphan', parentId: 999999 })
       .expect(404);
     expectError(missingParent.body, 404, 'document_parent_not_found');
+
+    const invalidSectionKey = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/documents`)
+      .set(auth(owner.token))
+      .send({ title: 'Bad section', sectionKey: 'UNKNOWN' })
+      .expect(400);
+    expectError(invalidSectionKey.body, 400, 'validation_failed');
 
     const list = await request(app.getHttpServer())
       .get(`/api/projects/${project.slug}/documents`)
@@ -371,9 +438,13 @@ describe('Documents (e2e)', () => {
         story.id,
       ]),
     );
-    expect(listBody.find((entry) => entry.id === description.id)).not.toHaveProperty(
-      'content',
-    );
+    expect(
+      listBody.find((entry) => entry.id === description.id),
+    ).not.toHaveProperty('content');
+    expect(listBody.find((entry) => entry.id === child.id)).toMatchObject({
+      parentId: null,
+      sectionKey: 'PROJECT_DESCRIPTION',
+    });
 
     const updated = await request(app.getHttpServer())
       .patch(`/api/projects/${project.slug}/documents/${child.id}`)
@@ -381,14 +452,12 @@ describe('Documents (e2e)', () => {
       .send({
         title: 'Заметка (пустыня)',
         content: '# Татуин\n\nПустынная планета.',
-        icon: null,
       })
       .expect(200);
     expect(updated.body).toMatchObject({
       id: child.id,
       title: 'Заметка (пустыня)',
       content: '# Татуин\n\nПустынная планета.',
-      icon: null,
     });
 
     const detail = await request(app.getHttpServer())
@@ -410,11 +479,31 @@ describe('Documents (e2e)', () => {
       systemKey: 'PROJECT_DESCRIPTION',
       content: 'Описание мира',
     });
+    expect(await allSections(project.id)).toEqual([
+      expect.objectContaining({
+        projectId: project.id,
+        key: 'PROJECT_DESCRIPTION',
+        content: 'Описание мира',
+      }),
+    ]);
+
+    const clearedContent = await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/documents/${description.id}`)
+      .set(auth(owner.token))
+      .send({ content: '' })
+      .expect(200);
+    expect(clearedContent.body).toMatchObject({
+      id: description.id,
+      content: '',
+    });
+    expect(await allSections(project.id)).toEqual([]);
 
     for (const body of [
       { title: 'Новое имя' },
       { type: 'NOTE' },
-      { icon: '📁' },
+      { startDate: '2026-01-01' },
+      { endDate: '2026-01-01' },
+      { content: 'ok', title: 'Новое имя' },
     ]) {
       const protectedUpdate = await request(app.getHttpServer())
         .patch(`/api/projects/${project.slug}/documents/${description.id}`)
@@ -424,35 +513,67 @@ describe('Documents (e2e)', () => {
       expectError(protectedUpdate.body, 403, 'document_system_protected');
     }
 
-    const protectedDelete = await request(app.getHttpServer())
-      .delete(`/api/projects/${project.slug}/documents/${description.id}`)
-      .set(auth(owner.token))
-      .expect(403);
-    expectError(protectedDelete.body, 403, 'document_system_protected');
+    for (const virtualSectionId of [description.id, environment.id, plot.id]) {
+      const protectedDelete = await request(app.getHttpServer())
+        .delete(
+          `/api/projects/${project.slug}/documents/${virtualSectionId}`,
+        )
+        .set(auth(owner.token))
+        .expect(403);
+      expectError(protectedDelete.body, 403, 'document_system_protected');
+
+      const protectedMove = await request(app.getHttpServer())
+        .patch(
+          `/api/projects/${project.slug}/documents/${virtualSectionId}/move`,
+        )
+        .set(auth(owner.token))
+        .send({ sectionKey: 'ENVIRONMENT', position: 0 })
+        .expect(403);
+      expectError(protectedMove.body, 403, 'document_system_protected');
+    }
 
     const invalidTitle = await request(app.getHttpServer())
       .post(`/api/projects/${project.slug}/documents`)
       .set(auth(owner.token))
-      .send({ title: '   ', parentId: description.id })
+      .send({ title: '   ', sectionKey: 'PROJECT_DESCRIPTION' })
       .expect(400);
     expectError(invalidTitle.body, 400, 'validation_failed');
 
     const invalidType = await request(app.getHttpServer())
       .post(`/api/projects/${project.slug}/documents`)
       .set(auth(owner.token))
-      .send({ title: 'Bad type', type: 'ALIEN', parentId: description.id })
+      .send({
+        title: 'Bad type',
+        type: 'ALIEN',
+        sectionKey: 'PROJECT_DESCRIPTION',
+      })
       .expect(400);
     expectError(invalidType.body, 400, 'validation_failed');
 
     const extraField = await request(app.getHttpServer())
       .post(`/api/projects/${project.slug}/documents`)
       .set(auth(owner.token))
-      .send({ title: 'Extra', parentId: description.id, unknown: true })
+      .send({
+        title: 'Extra',
+        sectionKey: 'PROJECT_DESCRIPTION',
+        unknown: true,
+      })
       .expect(400);
     expectError(extraField.body, 400, 'validation_failed');
 
+    const removedIconField = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/documents`)
+      .set(auth(owner.token))
+      .send({
+        title: 'Icon',
+        sectionKey: 'PROJECT_DESCRIPTION',
+        icon: '📝',
+      })
+      .expect(400);
+    expectError(removedIconField.body, 400, 'validation_failed');
+
     await request(app.getHttpServer())
-      .delete(`/api/projects/${project.slug}/documents/${child.id}`)
+      .delete(`/api/projects/${project.slug}/documents/${timeline.id}`)
       .set(auth(owner.token))
       .expect(204);
 
@@ -460,31 +581,36 @@ describe('Documents (e2e)', () => {
       .get(`/api/projects/${project.slug}/documents`)
       .set(auth(owner.token))
       .expect(200);
-    expect(afterDelete.body).toHaveLength(7);
-    expect(afterDelete.body).toEqual(
+    const afterDeleteIds = (afterDelete.body as DocumentSummaryBody[]).map(
+      (entry) => entry.id,
+    );
+    expect(afterDeleteIds).toHaveLength(5);
+    expect(afterDeleteIds).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: description.id }),
-        expect.objectContaining({ id: environment.id }),
-        expect.objectContaining({ id: plot.id }),
-        expect.objectContaining({ id: story.id }),
+        description.id,
+        environment.id,
+        plot.id,
+        child.id,
+        story.id,
       ]),
     );
+    expect(afterDeleteIds).not.toEqual(
+      expect.arrayContaining([timeline.id, planet.id, grandchild.id]),
+    );
 
-    await request(app.getHttpServer())
-      .get(`/api/projects/${project.slug}/documents/${child.id}`)
-      .set(auth(owner.token))
-      .expect(404);
+    for (const deletedId of [timeline.id, planet.id, grandchild.id]) {
+      await request(app.getHttpServer())
+        .get(`/api/projects/${project.slug}/documents/${deletedId}`)
+        .set(auth(owner.token))
+        .expect(404);
+    }
   });
 
-  it('enforces document hierarchy, date requirements and type change validation', async () => {
+  it('allows any selectable type under any parent or section and validates dates', async () => {
     const owner = await createUser();
     const project = await createProject(owner.token, {
-      title: `Hierarchy ${randomUUID().slice(0, 6)}`,
+      title: `Types ${randomUUID().slice(0, 6)}`,
     });
-    const initial = await listDocuments(owner.token, project.slug);
-    const description = systemSection(initial, 'PROJECT_DESCRIPTION');
-    const environment = systemSection(initial, 'ENVIRONMENT');
-    const plot = systemSection(initial, 'PLOT');
 
     const postDocument = (data: Record<string, unknown>) =>
       request(app.getHttpServer())
@@ -497,41 +623,49 @@ describe('Documents (e2e)', () => {
         .set(auth(owner.token))
         .send(data);
 
-    // SECTION is internal-only.
-    for (const parent of [description, environment, plot]) {
+    for (const sectionKey of [
+      'PROJECT_DESCRIPTION',
+      'ENVIRONMENT',
+      'PLOT',
+    ]) {
       const response = await postDocument({
         title: 'Hidden section',
-        parentId: parent.id,
+        sectionKey,
         type: 'SECTION',
       }).expect(400);
       expectError(response.body, 400, 'document_type_not_allowed');
     }
 
-    // PROJECT_DESCRIPTION allows only NOTE.
-    for (const type of ['PLANET', 'TIMELINE', 'STORY', 'EVENT', 'CHARACTER']) {
-      const response = await postDocument({
-        title: `Invalid ${type}`,
-        parentId: description.id,
+    for (const type of [
+      'PLANET',
+      'TIMELINE',
+      'STORY',
+      'EVENT',
+      'CHARACTER',
+      'ITEM',
+      'LOCATION',
+      'RACE',
+      'FACTION',
+      'NOTE',
+    ]) {
+      const created = await createDocument(owner.token, project.slug, {
+        title: `${type} in description`,
+        sectionKey: 'PROJECT_DESCRIPTION',
         type,
         ...(type === 'STORY' || type === 'EVENT'
           ? { startDate: '2026-01-01', endDate: '2026-01-02' }
           : {}),
-      }).expect(400);
-      expectError(response.body, 400, 'document_type_not_allowed');
+      });
+      expect(created).toMatchObject({
+        type,
+        sectionKey: 'PROJECT_DESCRIPTION',
+        parentId: null,
+      });
     }
-
-    const noteWithDates = await postDocument({
-      title: 'Note with dates',
-      parentId: description.id,
-      type: 'NOTE',
-      startDate: '2026-01-01',
-      endDate: '2026-01-02',
-    }).expect(400);
-    expectError(noteWithDates.body, 400, 'document_dates_invalid');
 
     const descriptionNote = await createDocument(owner.token, project.slug, {
       title: 'Описание заметки',
-      parentId: description.id,
+      sectionKey: 'PROJECT_DESCRIPTION',
     });
     expect(descriptionNote).toMatchObject({
       type: 'NOTE',
@@ -539,124 +673,50 @@ describe('Documents (e2e)', () => {
       endDate: null,
     });
 
-    const noteChild = await postDocument({
-      title: 'Child of note',
+    for (const type of ['STORY', 'PLANET', 'TIMELINE', 'CHARACTER']) {
+      const created = await createDocument(owner.token, project.slug, {
+        title: `Child ${type}`,
+        parentId: descriptionNote.id,
+        type,
+        ...(type === 'STORY'
+          ? { startDate: '2026-02-01', endDate: '2026-02-02' }
+          : {}),
+      });
+      expect(created.type).toBe(type);
+    }
+
+    const nestedSectionType = await postDocument({
+      title: 'Nested section',
       parentId: descriptionNote.id,
-      type: 'NOTE',
+      type: 'SECTION',
     }).expect(400);
-    expectError(noteChild.body, 400, 'document_type_not_allowed');
+    expectError(nestedSectionType.body, 400, 'document_type_not_allowed');
 
-    // ENVIRONMENT allows TIMELINE and NOTE only.
-    for (const type of ['PLANET', 'LOCATION', 'STORY', 'EVENT', 'CHARACTER']) {
-      const response = await postDocument({
-        title: `Invalid env ${type}`,
-        parentId: environment.id,
-        type,
-        ...(type === 'STORY' || type === 'EVENT'
-          ? { startDate: '2026-01-01', endDate: '2026-01-02' }
-          : {}),
-      }).expect(400);
-      expectError(response.body, 400, 'document_type_not_allowed');
-    }
-    const environmentNote = await createDocument(owner.token, project.slug, {
-      title: 'Заметка об окружении',
-      parentId: environment.id,
-    });
-    expect(environmentNote.type).toBe('NOTE');
-    const timeline = await createDocument(owner.token, project.slug, {
-      title: 'Таймлайн',
-      parentId: environment.id,
-      type: 'TIMELINE',
-    });
-
-    for (const type of ['TIMELINE', 'STORY', 'EVENT', 'SECTION']) {
-      const response = await postDocument({
-        title: `Invalid timeline ${type}`,
-        parentId: timeline.id,
-        type,
-        ...(type === 'STORY' || type === 'EVENT'
-          ? { startDate: '2026-01-01', endDate: '2026-01-02' }
-          : {}),
-      }).expect(400);
-      expectError(response.body, 400, 'document_type_not_allowed');
-    }
-
-    const planet = await createDocument(owner.token, project.slug, {
-      title: 'Татуин',
-      parentId: timeline.id,
-      type: 'PLANET',
-    });
-    const location = await createDocument(owner.token, project.slug, {
-      title: 'Дюны',
-      parentId: timeline.id,
-      type: 'LOCATION',
-    });
-    const character = await createDocument(owner.token, project.slug, {
-      title: 'Энакин',
-      parentId: planet.id,
-      type: 'CHARACTER',
-    });
-    await createDocument(owner.token, project.slug, {
-      title: 'Меч',
-      parentId: planet.id,
-      type: 'ITEM',
-    });
-
-    for (const parent of [planet, location]) {
-      for (const type of ['PLANET', 'LOCATION', 'RACE', 'FACTION', 'TIMELINE']) {
-        const response = await postDocument({
-          title: `Invalid world ${type}`,
-          parentId: parent.id,
-          type,
-        }).expect(400);
-        expectError(response.body, 400, 'document_type_not_allowed');
-      }
-    }
-    for (const type of ['PLANET', 'LOCATION', 'CHARACTER', 'ITEM', 'TIMELINE']) {
-      const response = await postDocument({
-        title: `Invalid character child ${type}`,
-        parentId: character.id,
-        type,
-      }).expect(400);
-      expectError(response.body, 400, 'document_type_not_allowed');
-    }
-    const characterNote = await createDocument(owner.token, project.slug, {
-      title: 'Заметка о герое',
-      parentId: character.id,
+    const noteWithDates = await postDocument({
+      title: 'Note with dates',
+      sectionKey: 'PROJECT_DESCRIPTION',
       type: 'NOTE',
-    });
-    expect(characterNote.type).toBe('NOTE');
-
-    // PLOT allows STORY, EVENT and NOTE.
-    for (const type of ['PLANET', 'TIMELINE', 'CHARACTER', 'SECTION']) {
-      const response = await postDocument({
-        title: `Invalid plot ${type}`,
-        parentId: plot.id,
-        type,
-      }).expect(400);
-      expectError(response.body, 400, 'document_type_not_allowed');
-    }
-    const plotNote = await createDocument(owner.token, project.slug, {
-      title: 'Заметка о сюжете',
-      parentId: plot.id,
-    });
+      startDate: '2026-01-01',
+      endDate: '2026-01-02',
+    }).expect(400);
+    expectError(noteWithDates.body, 400, 'document_dates_invalid');
 
     const storyMissingDates = await postDocument({
       title: 'Без дат',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'STORY',
     }).expect(400);
     expectError(storyMissingDates.body, 400, 'document_dates_invalid');
     const eventMissingEnd = await postDocument({
       title: 'Без конца',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'EVENT',
       startDate: '2026-01-01',
     }).expect(400);
     expectError(eventMissingEnd.body, 400, 'document_dates_invalid');
     const invalidCalendarDate = await postDocument({
       title: 'Неверный календарь',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'EVENT',
       startDate: '2026-02-30',
       endDate: '2026-03-01',
@@ -664,7 +724,7 @@ describe('Documents (e2e)', () => {
     expectError(invalidCalendarDate.body, 400, 'document_dates_invalid');
     const reversedDates = await postDocument({
       title: 'Наоборот',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'STORY',
       startDate: '2026-02-02',
       endDate: '2026-02-01',
@@ -672,7 +732,7 @@ describe('Documents (e2e)', () => {
     expectError(reversedDates.body, 400, 'document_dates_invalid');
     const malformedDate = await postDocument({
       title: 'Формат',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'EVENT',
       startDate: '2026-1-1',
       endDate: '2026-01-02',
@@ -681,7 +741,7 @@ describe('Documents (e2e)', () => {
 
     const story = await createDocument(owner.token, project.slug, {
       title: 'История',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'STORY',
       startDate: '2026-01-10',
       endDate: '2026-01-20',
@@ -694,7 +754,7 @@ describe('Documents (e2e)', () => {
 
     const storyWithChildren = await createDocument(owner.token, project.slug, {
       title: 'История с событиями',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'STORY',
       startDate: '2026-01-01',
       endDate: '2026-01-30',
@@ -710,32 +770,21 @@ describe('Documents (e2e)', () => {
       title: 'Заметка внутри истории',
       parentId: storyWithChildren.id,
     });
-    for (const type of ['STORY', 'TIMELINE', 'PLANET']) {
-      const response = await postDocument({
-        title: `Invalid story child ${type}`,
+    for (const type of ['STORY', 'TIMELINE', 'PLANET', 'SECTION']) {
+      const data = {
+        title: `Child ${type}`,
         parentId: storyWithChildren.id,
         type,
         ...(type === 'STORY'
           ? { startDate: '2026-01-01', endDate: '2026-01-02' }
           : {}),
-      }).expect(400);
-      expectError(response.body, 400, 'document_type_not_allowed');
-    }
-    for (const type of ['EVENT', 'STORY', 'NOTE']) {
-      const data = {
-        title: `Invalid event child ${type}`,
-        parentId: eventInsideStory.id,
-        type,
-        ...(type === 'STORY' || type === 'EVENT'
-          ? { startDate: '2026-01-01', endDate: '2026-01-02' }
-          : {}),
       };
-      if (type === 'NOTE') {
-        const createdNote = await postDocument(data).expect(201);
-        expect((createdNote.body as DocumentDetailBody).type).toBe('NOTE');
-      } else {
+      if (type === 'SECTION') {
         const response = await postDocument(data).expect(400);
         expectError(response.body, 400, 'document_type_not_allowed');
+      } else {
+        const created = await postDocument(data).expect(201);
+        expect((created.body as DocumentDetailBody).type).toBe(type);
       }
     }
 
@@ -768,7 +817,7 @@ describe('Documents (e2e)', () => {
       startDate: null,
       endDate: null,
     });
-    const noteToStoryMissingDates = await patchDocument(plotNote.id, {
+    const noteToStoryMissingDates = await patchDocument(story.id, {
       type: 'STORY',
     }).expect(400);
     expectError(
@@ -776,7 +825,7 @@ describe('Documents (e2e)', () => {
       400,
       'document_dates_invalid',
     );
-    const noteToStory = await patchDocument(plotNote.id, {
+    const noteToStory = await patchDocument(story.id, {
       type: 'STORY',
       startDate: '2026-03-01',
       endDate: '2026-03-10',
@@ -787,69 +836,69 @@ describe('Documents (e2e)', () => {
       endDate: '2026-03-10',
     });
 
-    const noteToStoryOutsidePlot = await patchDocument(descriptionNote.id, {
+    const storyOutsidePlot = await patchDocument(descriptionNote.id, {
       type: 'STORY',
       startDate: '2026-03-01',
       endDate: '2026-03-10',
-    }).expect(400);
-    expectError(
-      noteToStoryOutsidePlot.body,
-      400,
-      'document_type_not_allowed',
-    );
-    const noteToSection = await patchDocument(descriptionNote.id, {
+    }).expect(200);
+    expect(storyOutsidePlot.body).toMatchObject({
+      type: 'STORY',
+      startDate: '2026-03-01',
+      endDate: '2026-03-10',
+    });
+    const sectionTypeChange = await patchDocument(descriptionNote.id, {
       type: 'SECTION',
     }).expect(400);
-    expectError(noteToSection.body, 400, 'document_type_not_allowed');
+    expectError(sectionTypeChange.body, 400, 'document_type_not_allowed');
 
-    const storyWithChildrenToNote = await patchDocument(storyWithChildren.id, {
+    const parentToAnotherType = await patchDocument(descriptionNote.id, {
       type: 'NOTE',
-    }).expect(400);
-    expectError(
-      storyWithChildrenToNote.body,
-      400,
-      'document_type_not_allowed',
-    );
-    const storyWithChildrenToEvent = await patchDocument(
-      storyWithChildren.id,
-      { type: 'EVENT' },
-    ).expect(400);
-    expectError(
-      storyWithChildrenToEvent.body,
-      400,
-      'document_type_not_allowed',
-    );
-    const eventToStory = await patchDocument(eventInsideStory.id, {
-      type: 'STORY',
-    }).expect(400);
-    expectError(eventToStory.body, 400, 'document_type_not_allowed');
-
-    const planetToCharacter = await patchDocument(planet.id, {
-      type: 'CHARACTER',
-    }).expect(400);
-    expectError(planetToCharacter.body, 400, 'document_type_not_allowed');
-    const characterToPlanet = await patchDocument(character.id, {
+    }).expect(200);
+    expect(parentToAnotherType.body).toMatchObject({
+      type: 'NOTE',
+      startDate: null,
+      endDate: null,
+    });
+    const childTypeChange = await patchDocument(eventInsideStory.id, {
       type: 'PLANET',
-    }).expect(400);
-    expectError(characterToPlanet.body, 400, 'document_type_not_allowed');
+    }).expect(200);
+    expect(childTypeChange.body).toMatchObject({
+      type: 'PLANET',
+      startDate: null,
+      endDate: null,
+    });
+    const childToStory = await patchDocument(noteInsideStory.id, {
+      type: 'STORY',
+      startDate: '2026-04-01',
+      endDate: '2026-04-10',
+    }).expect(200);
+    expect(childToStory.body).toMatchObject({
+      type: 'STORY',
+      parentId: storyWithChildren.id,
+    });
 
     const ruleType = await postDocument({
       title: 'Удалённый тип',
-      parentId: description.id,
+      sectionKey: 'PROJECT_DESCRIPTION',
       type: 'RULE',
     }).expect(400);
     expectError(ruleType.body, 400, 'validation_failed');
 
     const listed = await listDocuments(owner.token, project.slug);
     expect(listed.find((entry) => entry.id === story.id)).toMatchObject({
-      type: 'NOTE',
-      startDate: null,
-      endDate: null,
+      type: 'STORY',
+      startDate: '2026-03-01',
+      endDate: '2026-03-10',
     });
-    expect(listed.find((entry) => entry.id === noteInsideStory.id)).toBeDefined();
+    expect(listed.find((entry) => entry.id === noteInsideStory.id)).toMatchObject(
+      {
+        type: 'STORY',
+        parentId: storyWithChildren.id,
+      },
+    );
   });
 
-  it('moves and reorders documents while preserving hierarchy and positions', async () => {
+  it('moves and reorders documents across documents and sections', async () => {
     const owner = await createUser();
     const reader = await createUser();
     const project = await createProject(owner.token, {
@@ -859,29 +908,27 @@ describe('Documents (e2e)', () => {
 
     const initial = await listDocuments(owner.token, project.slug);
     const description = systemSection(initial, 'PROJECT_DESCRIPTION');
-    const environment = systemSection(initial, 'ENVIRONMENT');
-    const plot = systemSection(initial, 'PLOT');
 
     const noteA = await createDocument(owner.token, project.slug, {
       title: 'Заметка A',
-      parentId: environment.id,
+      sectionKey: 'ENVIRONMENT',
     });
     const noteB = await createDocument(owner.token, project.slug, {
       title: 'Заметка B',
-      parentId: environment.id,
+      sectionKey: 'ENVIRONMENT',
     });
     const noteC = await createDocument(owner.token, project.slug, {
       title: 'Заметка C',
-      parentId: environment.id,
+      sectionKey: 'ENVIRONMENT',
     });
     const timeline = await createDocument(owner.token, project.slug, {
       title: 'Таймлайн',
-      parentId: environment.id,
+      sectionKey: 'ENVIRONMENT',
       type: 'TIMELINE',
     });
     const secondTimeline = await createDocument(owner.token, project.slug, {
       title: 'Второй таймлайн',
-      parentId: environment.id,
+      sectionKey: 'ENVIRONMENT',
       type: 'TIMELINE',
     });
     const planet = await createDocument(owner.token, project.slug, {
@@ -895,29 +942,29 @@ describe('Documents (e2e)', () => {
     });
     const descriptionNote = await createDocument(owner.token, project.slug, {
       title: 'Заметка описания',
-      parentId: description.id,
+      sectionKey: 'PROJECT_DESCRIPTION',
     });
     const laterStory = await createDocument(owner.token, project.slug, {
       title: 'Поздняя история',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'STORY',
       startDate: '2026-02-01',
       endDate: '2026-02-10',
     });
     const earlierStory = await createDocument(owner.token, project.slug, {
       title: 'Ранняя история',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'STORY',
       startDate: '2026-01-01',
       endDate: '2026-01-10',
     });
     const plotNote = await createDocument(owner.token, project.slug, {
       title: 'Заметка сюжета',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
     });
     const event = await createDocument(owner.token, project.slug, {
       title: 'Событие',
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       type: 'EVENT',
       startDate: '2026-01-05',
       endDate: '2026-01-06',
@@ -928,6 +975,20 @@ describe('Documents (e2e)', () => {
         .patch(`/api/projects/${project.slug}/documents/${documentId}/move`)
         .set(auth(owner.token))
         .send(body);
+
+    const childrenOfSection = (
+      documents: DocumentSummaryBody[],
+      sectionKey: string,
+    ): DocumentSummaryBody[] =>
+      documents
+        .filter(
+          (document) =>
+            document.parentId === null && document.sectionKey === sectionKey,
+        )
+        .sort(
+          (left, right) =>
+            left.position - right.position || left.id - right.id,
+        );
 
     const childrenOf = (
       documents: DocumentSummaryBody[],
@@ -941,13 +1002,14 @@ describe('Documents (e2e)', () => {
         );
 
     const reordered = await move(noteC.id, {
-      parentId: environment.id,
+      sectionKey: 'ENVIRONMENT',
       position: 0,
     }).expect(200);
     expect(
-      childrenOf(reordered.body as DocumentSummaryBody[], environment.id).map(
-        (document) => [document.id, document.position],
-      ),
+      childrenOfSection(
+        reordered.body as DocumentSummaryBody[],
+        'ENVIRONMENT',
+      ).map((document) => [document.id, document.position]),
     ).toEqual([
       [noteC.id, 0],
       [noteA.id, 1],
@@ -957,13 +1019,13 @@ describe('Documents (e2e)', () => {
     ]);
 
     const reorderedAgain = await move(noteA.id, {
-      parentId: environment.id,
+      sectionKey: 'ENVIRONMENT',
       position: 2,
     }).expect(200);
     expect(
-      childrenOf(
+      childrenOfSection(
         reorderedAgain.body as DocumentSummaryBody[],
-        environment.id,
+        'ENVIRONMENT',
       ).map((document) => [document.id, document.position]),
     ).toEqual([
       [noteC.id, 0],
@@ -978,8 +1040,11 @@ describe('Documents (e2e)', () => {
       position: 99,
     }).expect(200);
     const reparentedBody = reparented.body as DocumentSummaryBody[];
-    expect(reparentedBody.find((document) => document.id === planet.id)).toMatchObject({
+    expect(
+      reparentedBody.find((document) => document.id === planet.id),
+    ).toMatchObject({
       parentId: secondTimeline.id,
+      sectionKey: null,
       position: 0,
     });
     expect(childrenOf(reparentedBody, timeline.id)).toEqual([]);
@@ -991,8 +1056,11 @@ describe('Documents (e2e)', () => {
       parentId: secondTimeline.id,
       position: 0,
     }).expect(200);
-    const movedIntoNewParentBody = movedIntoNewParent.body as DocumentSummaryBody[];
-    expect(childrenOf(movedIntoNewParentBody, description.id)).toEqual([]);
+    const movedIntoNewParentBody =
+      movedIntoNewParent.body as DocumentSummaryBody[];
+    expect(
+      childrenOfSection(movedIntoNewParentBody, 'PROJECT_DESCRIPTION'),
+    ).toEqual([]);
     expect(
       childrenOf(movedIntoNewParentBody, secondTimeline.id).map(
         (document) => [document.id, document.position],
@@ -1002,17 +1070,32 @@ describe('Documents (e2e)', () => {
       [planet.id, 1],
     ]);
     expect(
-      movedIntoNewParentBody.find((document) => document.id === planetNote.id)
-        ?.parentId,
-    ).toBe(planet.id);
+      movedIntoNewParentBody.find(
+        (document) => document.id === descriptionNote.id,
+      )?.sectionKey,
+    ).toBeNull();
+
+    const movedToSection = await move(descriptionNote.id, {
+      sectionKey: 'PROJECT_DESCRIPTION',
+      position: 0,
+    }).expect(200);
+    expect(
+      (movedToSection.body as DocumentSummaryBody[]).find(
+        (document) => document.id === descriptionNote.id,
+      ),
+    ).toMatchObject({
+      parentId: null,
+      sectionKey: 'PROJECT_DESCRIPTION',
+      position: 0,
+    });
 
     const plotReordered = await move(plotNote.id, {
-      parentId: plot.id,
+      sectionKey: 'PLOT',
       position: 0,
     }).expect(200);
     const plotReorderedBody = plotReordered.body as DocumentSummaryBody[];
     expect(
-      childrenOf(plotReorderedBody, plot.id).map((document) => [
+      childrenOfSection(plotReorderedBody, 'PLOT').map((document) => [
         document.id,
         document.position,
         document.type,
@@ -1033,16 +1116,34 @@ describe('Documents (e2e)', () => {
       eventMovedBody.find((document) => document.id === event.id),
     ).toMatchObject({
       parentId: earlierStory.id,
+      sectionKey: null,
       position: 0,
       startDate: '2026-01-05',
       endDate: '2026-01-06',
     });
-    expect(childrenOf(eventMovedBody, plot.id).map((document) => document.position)).toEqual([
-      0, 1, 2,
-    ]);
+    expect(
+      childrenOfSection(eventMovedBody, 'PLOT').map(
+        (document) => document.position,
+      ),
+    ).toEqual([0, 1, 2]);
+
+    const movedAcrossSections = await move(planet.id, {
+      sectionKey: 'PLOT',
+      position: 1,
+    }).expect(200);
+    expect(
+      (movedAcrossSections.body as DocumentSummaryBody[]).find(
+        (document) => document.id === planet.id,
+      ),
+    ).toMatchObject({
+      parentId: null,
+      sectionKey: 'PLOT',
+      position: 1,
+      type: 'PLANET',
+    });
 
     const protectedMove = await move(description.id, {
-      parentId: environment.id,
+      sectionKey: 'ENVIRONMENT',
       position: 0,
     }).expect(403);
     expectError(protectedMove.body, 403, 'document_system_protected');
@@ -1061,8 +1162,12 @@ describe('Documents (e2e)', () => {
       await listDocuments(otherOwner.token, otherProject.slug),
       'PROJECT_DESCRIPTION',
     );
+    const otherDocument = await createDocument(otherOwner.token, otherProject.slug, {
+      title: 'Чужой документ',
+      sectionKey: otherDescription.systemKey!,
+    });
     const foreignParent = await move(noteA.id, {
-      parentId: otherDescription.id,
+      parentId: otherDocument.id,
       position: 0,
     }).expect(404);
     expectError(foreignParent.body, 404, 'document_parent_not_found');
@@ -1073,29 +1178,28 @@ describe('Documents (e2e)', () => {
     }).expect(400);
     expectError(selfMove.body, 400, 'document_move_invalid');
 
-    const descendantMove = await move(secondTimeline.id, {
-      parentId: planet.id,
+    const descendantMove = await move(planet.id, {
+      parentId: planetNote.id,
       position: 0,
     }).expect(400);
     expectError(descendantMove.body, 400, 'document_move_invalid');
 
-    const disallowedTarget = await move(planet.id, {
-      parentId: description.id,
+    const bothTargets = await move(noteA.id, {
+      parentId: timeline.id,
+      sectionKey: 'ENVIRONMENT',
       position: 0,
     }).expect(400);
-    expectError(disallowedTarget.body, 400, 'document_type_not_allowed');
+    expectError(bothTargets.body, 400, 'document_parent_invalid');
 
-    const disallowedNoteParent = await move(plotNote.id, {
-      parentId: planetNote.id,
-      position: 0,
-    }).expect(400);
-    expectError(disallowedNoteParent.body, 400, 'document_type_not_allowed');
+    const noTarget = await move(noteA.id, { position: 0 }).expect(400);
+    expectError(noTarget.body, 400, 'document_parent_required');
 
     for (const body of [
-      { parentId: environment.id, position: -1 },
-      { parentId: environment.id },
-      { position: 0 },
-      { parentId: environment.id, position: 0, unknown: true },
+      { sectionKey: 'ENVIRONMENT', position: -1 },
+      { sectionKey: 'ENVIRONMENT' },
+      { sectionKey: 'UNKNOWN', position: 0 },
+      { parentId: timeline.id, position: 0, unknown: true },
+      { parentId: -1, position: 0 },
     ]) {
       const invalid = await move(noteA.id, body).expect(400);
       expectError(invalid.body, 400, 'validation_failed');
@@ -1104,17 +1208,12 @@ describe('Documents (e2e)', () => {
     const readerMove = await request(app.getHttpServer())
       .patch(`/api/projects/${project.slug}/documents/${noteA.id}/move`)
       .set(auth(reader.token))
-      .send({ parentId: environment.id, position: 0 })
+      .send({ sectionKey: 'ENVIRONMENT', position: 0 })
       .expect(403);
     expectError(readerMove.body, 403, 'edit_forbidden');
-
-    const finalDocuments = await listDocuments(owner.token, project.slug);
-    expect(childrenOf(finalDocuments, environment.id).map((document) => document.position)).toEqual([
-      0, 1, 2, 3, 4,
-    ]);
   });
 
-  it('enforces read and edit permissions on documents', async () => {
+  it('enforces read and edit permissions on documents and virtual sections', async () => {
     const owner = await createUser();
     const reader = await createUser();
     const editor = await createUser();
@@ -1134,7 +1233,7 @@ describe('Documents (e2e)', () => {
     );
     const document = await createDocument(owner.token, privateProject.slug, {
       title: 'Секрет',
-      parentId: privateDescription.id,
+      sectionKey: privateDescription.systemKey!,
     });
 
     for (const method of ['get', 'post', 'patch', 'delete'] as const) {
@@ -1152,7 +1251,11 @@ describe('Documents (e2e)', () => {
                   `${basePath}/${document.id}`,
                 );
       const response = await req.set(auth(outsider.token)).send(
-        method === 'get' || method === 'delete' ? undefined : { title: 'Hack' },
+        method === 'get' || method === 'delete'
+          ? undefined
+          : method === 'post'
+            ? { title: 'Hack', sectionKey: 'PROJECT_DESCRIPTION' }
+            : { title: 'Hack' },
       );
       expect(response.status).toBe(404);
       expectError(response.body, 404, 'project_not_found');
@@ -1166,11 +1269,15 @@ describe('Documents (e2e)', () => {
       .get(`/api/projects/${privateProject.slug}/documents/${document.id}`)
       .set(auth(reader.token))
       .expect(200);
+    await request(app.getHttpServer())
+      .get(`/api/projects/${privateProject.slug}/documents/${privateDescription.id}`)
+      .set(auth(reader.token))
+      .expect(200);
 
     const readerCreate = await request(app.getHttpServer())
       .post(`/api/projects/${privateProject.slug}/documents`)
       .set(auth(reader.token))
-      .send({ title: 'Forbidden' })
+      .send({ title: 'Forbidden', sectionKey: 'PROJECT_DESCRIPTION' })
       .expect(403);
     expectError(readerCreate.body, 403, 'edit_forbidden');
 
@@ -1181,6 +1288,15 @@ describe('Documents (e2e)', () => {
       .expect(403);
     expectError(readerUpdate.body, 403, 'edit_forbidden');
 
+    const readerSectionUpdate = await request(app.getHttpServer())
+      .patch(
+        `/api/projects/${privateProject.slug}/documents/${privateDescription.id}`,
+      )
+      .set(auth(reader.token))
+      .send({ content: 'Forbidden' })
+      .expect(403);
+    expectError(readerSectionUpdate.body, 403, 'edit_forbidden');
+
     const readerDelete = await request(app.getHttpServer())
       .delete(`/api/projects/${privateProject.slug}/documents/${document.id}`)
       .set(auth(reader.token))
@@ -1190,7 +1306,7 @@ describe('Documents (e2e)', () => {
     const createdByEditor = await createDocument(
       editor.token,
       privateProject.slug,
-      { title: 'Редактор', parentId: privateDescription.id },
+      { title: 'Редактор', sectionKey: privateDescription.systemKey! },
     );
     const updatedByEditor = await request(app.getHttpServer())
       .patch(
@@ -1202,6 +1318,17 @@ describe('Documents (e2e)', () => {
     expect(updatedByEditor.body).toMatchObject({
       content: 'Обновлено редактором',
       type: 'NOTE',
+    });
+    const sectionByEditor = await request(app.getHttpServer())
+      .patch(
+        `/api/projects/${privateProject.slug}/documents/${privateDescription.id}`,
+      )
+      .set(auth(editor.token))
+      .send({ content: 'Описание редактором' })
+      .expect(200);
+    expect(sectionByEditor.body).toMatchObject({
+      id: privateDescription.id,
+      content: 'Описание редактором',
     });
     await request(app.getHttpServer())
       .delete(
@@ -1215,10 +1342,14 @@ describe('Documents (e2e)', () => {
     });
     const publicDocs = await listDocuments(owner.token, publicProject.slug);
     const publicDescription = systemSection(publicDocs, 'PROJECT_DESCRIPTION');
-    const publicDocument = await createDocument(owner.token, publicProject.slug, {
-      title: 'Открытый документ',
-      parentId: publicDescription.id,
-    });
+    const publicDocument = await createDocument(
+      owner.token,
+      publicProject.slug,
+      {
+        title: 'Открытый документ',
+        sectionKey: publicDescription.systemKey!,
+      },
+    );
     await request(app.getHttpServer())
       .get(`/api/projects/${publicProject.slug}/documents`)
       .set(auth(outsider.token))
@@ -1235,17 +1366,25 @@ describe('Documents (e2e)', () => {
       .send({ content: 'No' })
       .expect(403);
     expectError(publicEdit.body, 403, 'edit_forbidden');
+    const publicSectionEdit = await request(app.getHttpServer())
+      .patch(
+        `/api/projects/${publicProject.slug}/documents/${publicDescription.id}`,
+      )
+      .set(auth(outsider.token))
+      .send({ content: 'No' })
+      .expect(403);
+    expectError(publicSectionEdit.body, 403, 'edit_forbidden');
     const publicMove = await request(app.getHttpServer())
       .patch(
         `/api/projects/${publicProject.slug}/documents/${publicDocument.id}/move`,
       )
       .set(auth(outsider.token))
-      .send({ parentId: publicDescription.id, position: 0 })
+      .send({ sectionKey: 'PROJECT_DESCRIPTION', position: 0 })
       .expect(403);
     expectError(publicMove.body, 403, 'edit_forbidden');
   });
 
-  it('uploads, serves, protects and deletes document images', async () => {
+  it('uploads, serves, protects and deletes document and section images', async () => {
     const owner = await createUser();
     const reader = await createUser();
     const outsider = await createUser();
@@ -1258,10 +1397,16 @@ describe('Documents (e2e)', () => {
     });
     await addMember(owner.token, project.slug, reader.nickname, 'READ');
     const docs = await listDocuments(owner.token, project.slug);
-    const description = systemSection(docs, 'PROJECT_DESCRIPTION');
+    const environment = systemSection(docs, 'ENVIRONMENT');
     const document = await createDocument(owner.token, project.slug, {
       title: 'С изображениями',
-      parentId: description.id,
+      sectionKey: environment.systemKey!,
+      type: 'TIMELINE',
+    });
+    const child = await createDocument(owner.token, project.slug, {
+      title: 'Дочерний',
+      parentId: document.id,
+      type: 'PLANET',
     });
 
     const uploaded = await request(app.getHttpServer())
@@ -1330,6 +1475,17 @@ describe('Documents (e2e)', () => {
       .expect(403);
     expectError(readerUpload.body, 403, 'edit_forbidden');
 
+    const readerSectionUpload = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/document-images`)
+      .set(auth(reader.token))
+      .field('documentId', String(environment.id))
+      .attach('file', png, {
+        filename: 'reader.png',
+        contentType: 'image/png',
+      })
+      .expect(403);
+    expectError(readerSectionUpload.body, 403, 'edit_forbidden');
+
     const invalidType = await request(app.getHttpServer())
       .post(`/api/projects/${project.slug}/document-images`)
       .set(auth(owner.token))
@@ -1366,36 +1522,124 @@ describe('Documents (e2e)', () => {
       .expect(404);
     expectError(missingDocument.body, 404, 'document_not_found');
 
+    const missingSection = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/document-images`)
+      .set(auth(owner.token))
+      .field('documentId', '-999')
+      .attach('file', png, {
+        filename: 'missing-section.png',
+        contentType: 'image/png',
+      })
+      .expect(404);
+    expectError(missingSection.body, 404, 'document_not_found');
+
+    const zeroTarget = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/document-images`)
+      .set(auth(owner.token))
+      .field('documentId', '0')
+      .attach('file', png, {
+        filename: 'zero.png',
+        contentType: 'image/png',
+      })
+      .expect(400);
+    expectError(zeroTarget.body, 400, 'validation_failed');
+
     const missingImage = await request(app.getHttpServer())
       .get('/api/document-images/999999')
       .set(auth(owner.token))
       .expect(404);
     expectError(missingImage.body, 404, 'document_image_not_found');
 
+    const sectionUpload = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/document-images`)
+      .set(auth(owner.token))
+      .field('documentId', String(environment.id))
+      .attach('file', png, {
+        filename: 'environment.png',
+        contentType: 'image/png',
+      })
+      .expect(201);
+    const sectionImage = sectionUpload.body as { id: number; url: string };
+    expect(sectionImage.url).toBe(`/api/document-images/${sectionImage.id}`);
+    expect(await allSections(project.id)).toEqual([
+      expect.objectContaining({
+        projectId: project.id,
+        key: 'ENVIRONMENT',
+        content: '',
+      }),
+    ]);
+    const storedDocuments = await prisma.client.orm.public.Document.where({
+      projectId: project.id,
+    }).all();
+    expect(storedDocuments.some((entry) => entry.type === 'SECTION')).toBe(
+      false,
+    );
+    const storedSectionImages = await prisma.client.orm.public.DocumentImage
+      .where({ projectId: project.id })
+      .all();
+    expect(
+      storedSectionImages.find((entry) => entry.id === sectionImage.id),
+    ).toMatchObject({
+      documentId: null,
+      sectionId: expect.any(Number),
+    });
+
+    await request(app.getHttpServer())
+      .get(`/api/document-images/${sectionImage.id}`)
+      .set(auth(owner.token))
+      .expect(200);
+
+    const sectionCleared = await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/documents/${environment.id}`)
+      .set(auth(owner.token))
+      .send({ content: '' })
+      .expect(200);
+    expect(sectionCleared.body).toMatchObject({
+      id: environment.id,
+      content: '',
+    });
+    expect(await allSections(project.id)).toHaveLength(1);
+
     const gifUpload = await request(app.getHttpServer())
       .post(`/api/projects/${project.slug}/document-images`)
       .set(auth(owner.token))
-      .field('documentId', String(document.id))
+      .field('documentId', String(child.id))
       .attach('file', gif, {
         filename: 'anim.gif',
         contentType: 'image/gif',
       })
       .expect(201);
-    expect((gifUpload.body as { mimeType: string }).mimeType).toBe('image/gif');
+    const gifImage = gifUpload.body as { id: number; mimeType: string };
+    expect(gifImage.mimeType).toBe('image/gif');
+    const allStorageKeys = [...storage.objects.keys()];
+    expect(allStorageKeys).toHaveLength(3);
 
     await request(app.getHttpServer())
       .delete(`/api/projects/${project.slug}/documents/${document.id}`)
       .set(auth(owner.token))
       .expect(204);
 
-    expect(storage.objects.size).toBe(0);
+    expect(storage.objects.size).toBe(1);
     expect(storage.deletedKeys).toEqual(
-      expect.arrayContaining(storageKeys),
+      expect.arrayContaining([
+        storageKeys[0]!,
+        expect.stringMatching(/\.gif$/),
+      ]),
     );
-    const deletedImage = await request(app.getHttpServer())
-      .get(`/api/document-images/${image.id}`)
+    for (const deletedImageId of [image.id, gifImage.id]) {
+      const deletedImage = await request(app.getHttpServer())
+        .get(`/api/document-images/${deletedImageId}`)
+        .set(auth(owner.token))
+        .expect(404);
+      expectError(deletedImage.body, 404, 'document_image_not_found');
+    }
+    await request(app.getHttpServer())
+      .get(`/api/projects/${project.slug}/documents/${child.id}`)
       .set(auth(owner.token))
       .expect(404);
-    expectError(deletedImage.body, 404, 'document_image_not_found');
+    await request(app.getHttpServer())
+      .get(`/api/document-images/${sectionImage.id}`)
+      .set(auth(owner.token))
+      .expect(200);
   });
 });

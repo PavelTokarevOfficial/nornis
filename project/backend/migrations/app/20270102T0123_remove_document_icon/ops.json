@@ -1,0 +1,52 @@
+[
+  {
+    "id": "dropColumn.Document.icon",
+    "label": "Drop column \"icon\" from \"Document\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "icon",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"icon\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "icon"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"icon\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"icon\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" DROP COLUMN \"icon\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"icon\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "icon"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"icon\" on \"Document\""
+        }
+      }
+    ]
+  }
+]

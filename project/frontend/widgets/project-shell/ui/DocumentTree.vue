@@ -33,7 +33,6 @@ const {
   toggleExpanded,
   createOpen,
   createParentTitle,
-  createAllowedTypes,
   createError,
   createSubmitting,
   openCreate,
@@ -125,7 +124,6 @@ function onCreateSubmit(values: DocumentPropertiesValues): void {
     :submitting-label="t('documents.create.submitting')"
     :submit-error="createError"
     :is-submitting="createSubmitting"
-    :allowed-types="createAllowedTypes"
     @submit="onCreateSubmit"
   />
 

@@ -23,10 +23,10 @@ interface DocumentSummaryBody {
   id: number;
   projectId: number;
   parentId: number | null;
+  sectionKey: string | null;
   position: number;
   type: string;
   systemKey: string | null;
-  icon: string | null;
   title: string;
   startDate: string | null;
   endDate: string | null;
@@ -259,13 +259,13 @@ describe('AI chats (e2e)', () => {
   async function createNote(
     token: string,
     slug: string,
-    parentId: number,
+    sectionKey: string,
     title: string,
   ): Promise<DocumentDetailBody> {
     const created = await request(app.getHttpServer())
       .post(`/api/projects/${slug}/documents`)
       .set(auth(token))
-      .send({ parentId, title, type: 'NOTE' })
+      .send({ sectionKey, title, type: 'NOTE' })
       .expect(201);
     const id = (created.body as DocumentDetailBody).id;
     const updated = await request(app.getHttpServer())
@@ -402,7 +402,7 @@ describe('AI chats (e2e)', () => {
     const note = await createNote(
       owner.token,
       project.slug,
-      description.id,
+      description.systemKey!,
       'Заметка',
     );
 
@@ -444,7 +444,7 @@ describe('AI chats (e2e)', () => {
             id: 'call_1',
             name: 'create_document',
             args: {
-              parentId: environment.id,
+              sectionKey: environment.systemKey,
               title: 'Пустынный мир',
               type: 'TIMELINE',
               content: '# Мир пустыни\n\nПланета песков.',
@@ -454,7 +454,7 @@ describe('AI chats (e2e)', () => {
             id: 'call_2',
             name: 'create_document',
             args: {
-              parentId: plot.id,
+              sectionKey: plot.systemKey,
               title: 'История механика',
               type: 'STORY',
               startDate: '2026-01-01',
@@ -562,6 +562,11 @@ describe('AI chats (e2e)', () => {
       id: 'call_1',
       name: 'create_document',
       status: 'done',
+      input: {
+        sectionKey: 'ENVIRONMENT',
+        title: 'Пустынный мир',
+        type: 'TIMELINE',
+      },
       result: { title: 'Пустынный мир' },
     });
     expect(assistantEvent.message.steps[2]).toMatchObject({
@@ -589,6 +594,7 @@ describe('AI chats (e2e)', () => {
     );
     expect(String(systemMessage?.content)).toContain('Старый текст');
     expect(String(systemMessage?.content)).toContain(`#${environment.id}`);
+    expect(String(systemMessage?.content)).toContain('sectionKey');
 
     const secondRequest = provider.requests[1];
     const assistantToolMessage = secondRequest?.messages.find(
@@ -609,7 +615,8 @@ describe('AI chats (e2e)', () => {
         document.type === 'TIMELINE',
     );
     expect(world).toMatchObject({
-      parentId: environment.id,
+      parentId: null,
+      sectionKey: 'ENVIRONMENT',
       type: 'TIMELINE',
       startDate: null,
       endDate: null,
@@ -618,7 +625,8 @@ describe('AI chats (e2e)', () => {
       (document) => document.title === 'История механика',
     );
     expect(story).toMatchObject({
-      parentId: plot.id,
+      parentId: null,
+      sectionKey: 'PLOT',
       type: 'STORY',
       startDate: '2026-01-01',
       endDate: '2026-01-10',
@@ -673,6 +681,11 @@ describe('AI chats (e2e)', () => {
           name: 'update_document',
           args: { documentId: description.id, title: 'Взлом' },
         },
+        {
+          id: 'call_7',
+          name: 'update_document',
+          args: { documentId: description.id, content: 'Новое описание' },
+        },
       ]),
       textChunks('История удалена; остальные операции не выполнены.'),
     );
@@ -705,7 +718,16 @@ describe('AI chats (e2e)', () => {
         status: 'error',
         error: { code: 'document_system_protected' },
       },
+      {
+        id: 'call_7',
+        name: 'update_document',
+        status: 'done',
+        result: { documentId: description.id, title: 'Описание проекта' },
+      },
     ]);
+    expect(
+      (await getDocument(owner.token, project.slug, description.id)).content,
+    ).toBe('Новое описание');
     const secondToolEnds = secondEvents.filter(
       (event): event is Extract<AiStreamEvent, { type: 'tool_end' }> =>
         event.type === 'tool_end',
@@ -714,6 +736,7 @@ describe('AI chats (e2e)', () => {
       'done',
       'error',
       'error',
+      'done',
     ]);
 
     const documentsAfterDelete = await listDocuments(owner.token, project.slug);
@@ -748,7 +771,7 @@ describe('AI chats (e2e)', () => {
     const toolResults = secondSendToolResultRequest?.messages.filter(
       (message) => message.role === 'tool',
     );
-    expect(toolResults).toHaveLength(3);
+    expect(toolResults).toHaveLength(4);
     expect(String(toolResults?.[0]?.content)).toContain('"deleted":true');
     expect(String(toolResults?.[1]?.content)).toContain(
       'document_not_found',
@@ -756,6 +779,7 @@ describe('AI chats (e2e)', () => {
     expect(String(toolResults?.[2]?.content)).toContain(
       'document_system_protected',
     );
+    expect(String(toolResults?.[3]?.content)).toContain('"contentLength"');
 
     const finalDetail = await request(app.getHttpServer())
       .get(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
@@ -767,6 +791,7 @@ describe('AI chats (e2e)', () => {
       'done',
       'error',
       'error',
+      'done',
     ]);
   });
 
@@ -1083,7 +1108,7 @@ describe('AI chats (e2e)', () => {
           id: 'call_bad',
           name: 'create_document',
           args: {
-            parentId: description.id,
+            sectionKey: description.systemKey,
             title: 'Неверный тип',
             type: 'SECTION',
           },

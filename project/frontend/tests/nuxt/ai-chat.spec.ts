@@ -47,16 +47,17 @@ function makeSummary(
   position: number,
   title: string,
   type: DocumentType = 'NOTE',
-  systemKey: DocumentSystemKey | null = null
+  systemKey: DocumentSystemKey | null = null,
+  sectionKey: DocumentSystemKey | null = null
 ): DocumentSummary {
   return {
     id,
     projectId: 10,
     parentId,
+    sectionKey,
     position,
     type,
     systemKey,
-    icon: null,
     title,
     startDate: null,
     endDate: null,
@@ -66,8 +67,8 @@ function makeSummary(
 }
 
 const initialDocuments = [
-  makeSummary(1, null, 0, 'Описание проекта', 'SECTION', 'PROJECT_DESCRIPTION'),
-  makeSummary(5, 1, 0, 'Заметка')
+  makeSummary(-1, null, 0, 'Описание проекта', 'SECTION', 'PROJECT_DESCRIPTION'),
+  makeSummary(5, null, 0, 'Заметка', 'NOTE', null, 'PROJECT_DESCRIPTION')
 ]
 
 const aiModels: AiModel[] = [
@@ -198,7 +199,7 @@ describe('workspace AI chat', () => {
               id: 'call_1',
               name: 'create_document',
               status: 'done',
-              input: { parentId: 1, title: 'Планета', type: 'PLANET' },
+              input: { sectionKey: 'PROJECT_DESCRIPTION', title: 'Планета', type: 'PLANET' },
               result: { documentId: 20, title: 'Планета' }
             },
             {
@@ -393,7 +394,7 @@ describe('workspace AI chat', () => {
     const slug = 'ai-proekt-stream'
     const project: ProjectDetail = { ...ownerProject, slug }
     const createdDocument: DocumentSummary = {
-      ...makeSummary(10, 1, 1, 'Пустынный мир'),
+      ...makeSummary(10, null, 1, 'Пустынный мир', 'NOTE', null, 'PROJECT_DESCRIPTION'),
       createdAt: '2026-01-04T10:00:00.000Z',
       updatedAt: '2026-01-04T10:00:00.000Z'
     }
@@ -506,7 +507,7 @@ describe('workspace AI chat', () => {
     const createStep = {
       id: 'call_1',
       name: 'create_document' as const,
-      input: { parentId: 1, title: 'Пустынный мир', type: 'NOTE' }
+      input: { sectionKey: 'PROJECT_DESCRIPTION', title: 'Пустынный мир', type: 'NOTE' }
     }
     const deleteStep = {
       id: 'call_2',

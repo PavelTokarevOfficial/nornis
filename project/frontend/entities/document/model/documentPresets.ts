@@ -1,29 +1,43 @@
+import {
+  BookOpen,
+  Dna,
+  Folder,
+  History,
+  MapPin,
+  Orbit,
+  Package,
+  StickyNote,
+  Swords,
+  UserRound,
+  Zap
+} from '@lucide/vue'
+import type { Component } from 'vue'
 import type { DocumentSummary, DocumentType } from './types'
 import type { Translate } from './schema'
 
 export interface DocumentTypePreset {
   type: DocumentType
-  defaultIcon: string
+  icon: Component
 }
 
 export const DOCUMENT_TYPE_PRESETS: readonly DocumentTypePreset[] = [
-  { type: 'NOTE', defaultIcon: '📝' },
-  { type: 'CHARACTER', defaultIcon: '🧑' },
-  { type: 'LOCATION', defaultIcon: '🗺️' },
-  { type: 'PLANET', defaultIcon: '🪐' },
-  { type: 'RACE', defaultIcon: '🛸' },
-  { type: 'FACTION', defaultIcon: '⚔️' },
-  { type: 'ITEM', defaultIcon: '🗡️' },
-  { type: 'EVENT', defaultIcon: '⚡' },
-  { type: 'STORY', defaultIcon: '📖' },
-  { type: 'TIMELINE', defaultIcon: '🕰️' }
-]
+  { type: 'NOTE', icon: StickyNote },
+  { type: 'CHARACTER', icon: UserRound },
+  { type: 'LOCATION', icon: MapPin },
+  { type: 'PLANET', icon: Orbit },
+  { type: 'RACE', icon: Dna },
+  { type: 'FACTION', icon: Swords },
+  { type: 'ITEM', icon: Package },
+  { type: 'EVENT', icon: Zap },
+  { type: 'STORY', icon: BookOpen },
+  { type: 'TIMELINE', icon: History }
+] satisfies readonly DocumentTypePreset[]
 
 export const DOCUMENT_SELECTABLE_TYPES: readonly DocumentType[] = DOCUMENT_TYPE_PRESETS.map(
   (preset) => preset.type
 )
 
-const SYSTEM_SECTION_PRESET: DocumentTypePreset = { type: 'SECTION', defaultIcon: '📁' }
+const SYSTEM_SECTION_PRESET: DocumentTypePreset = { type: 'SECTION', icon: Folder }
 
 const PRESETS_BY_TYPE = new Map<DocumentType, DocumentTypePreset>([
   ...DOCUMENT_TYPE_PRESETS.map((preset) => [preset.type, preset] as const),
@@ -31,14 +45,11 @@ const PRESETS_BY_TYPE = new Map<DocumentType, DocumentTypePreset>([
 ])
 
 export function getDocumentTypePreset(type: DocumentType): DocumentTypePreset {
-  return PRESETS_BY_TYPE.get(type) ?? { type: 'NOTE', defaultIcon: '📝' }
+  return PRESETS_BY_TYPE.get(type) ?? { type: 'NOTE', icon: StickyNote }
 }
 
-export function getDocumentIcon(document: Pick<DocumentSummary, 'type' | 'icon'>): string {
-  if (document.icon && document.icon.trim().length > 0) {
-    return document.icon
-  }
-  return getDocumentTypePreset(document.type).defaultIcon
+export function getDocumentIcon(document: Pick<DocumentSummary, 'type'>): Component {
+  return getDocumentTypePreset(document.type).icon
 }
 
 export function isSystemDocument(

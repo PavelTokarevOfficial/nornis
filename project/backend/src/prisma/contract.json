@@ -32,6 +32,10 @@
       "model": "ProjectMember",
       "namespace": "public"
     },
+    "ProjectSection": {
+      "model": "ProjectSection",
+      "namespace": "public"
+    },
     "RefreshToken": {
       "model": "RefreshToken",
       "namespace": "public"
@@ -506,13 +510,6 @@
                   "kind": "scalar"
                 }
               },
-              "icon": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -541,14 +538,7 @@
                   "kind": "scalar"
                 }
               },
-              "startDate": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/date-string@1",
-                  "kind": "scalar"
-                }
-              },
-              "systemKey": {
+              "sectionKey": {
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
@@ -559,6 +549,13 @@
                   "entityName": "DocumentSystemKey",
                   "namespaceId": "public",
                   "plane": "domain"
+                }
+              },
+              "startDate": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/date-string@1",
+                  "kind": "scalar"
                 }
               },
               "title": {
@@ -667,9 +664,6 @@
                 "endDate": {
                   "column": "endDate"
                 },
-                "icon": {
-                  "column": "icon"
-                },
                 "id": {
                   "column": "id"
                 },
@@ -682,11 +676,11 @@
                 "projectId": {
                   "column": "projectId"
                 },
+                "sectionKey": {
+                  "column": "sectionKey"
+                },
                 "startDate": {
                   "column": "startDate"
-                },
-                "systemKey": {
-                  "column": "systemKey"
                 },
                 "title": {
                   "column": "title"
@@ -715,7 +709,7 @@
                 }
               },
               "documentId": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
@@ -742,6 +736,13 @@
                   "kind": "scalar"
                 }
               },
+              "sectionId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "size": {
                 "nullable": false,
                 "type": {
@@ -760,7 +761,7 @@
             "relations": {
               "document": {
                 "cardinality": "N:1",
-                "nullable": false,
+                "nullable": true,
                 "on": {
                   "localFields": [
                     "documentId"
@@ -789,6 +790,22 @@
                   "model": "Project",
                   "namespace": "public"
                 }
+              },
+              "section": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "sectionId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "ProjectSection",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -807,6 +824,9 @@
                 },
                 "projectId": {
                   "column": "projectId"
+                },
+                "sectionId": {
+                  "column": "sectionId"
                 },
                 "size": {
                   "column": "size"
@@ -965,6 +985,21 @@
                   "model": "User",
                   "namespace": "public"
                 }
+              },
+              "sections": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "projectId"
+                  ]
+                },
+                "to": {
+                  "model": "ProjectSection",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -1105,6 +1140,121 @@
               },
               "namespaceId": "public",
               "table": "ProjectMember"
+            }
+          },
+          "ProjectSection": {
+            "fields": {
+              "content": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "key": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "DocumentSystemKey",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "projectId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              }
+            },
+            "relations": {
+              "images": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "sectionId"
+                  ]
+                },
+                "to": {
+                  "model": "DocumentImage",
+                  "namespace": "public"
+                }
+              },
+              "project": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "projectId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Project",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "content": {
+                  "column": "content"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "key": {
+                  "column": "key"
+                },
+                "projectId": {
+                  "column": "projectId"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "ProjectSection"
             }
           },
           "RefreshToken": {
@@ -1664,9 +1814,9 @@
             "Document": {
               "checks": [
                 {
-                  "expression": "\"systemKey\" IN ('PROJECT_DESCRIPTION', 'ENVIRONMENT', 'PLOT')",
-                  "name": "Document_systemKey_check_1914d236",
-                  "prefix": "Document_systemKey_check"
+                  "expression": "\"sectionKey\" IN ('PROJECT_DESCRIPTION', 'ENVIRONMENT', 'PLOT')",
+                  "name": "Document_sectionKey_check_9f0152ed",
+                  "prefix": "Document_sectionKey_check"
                 },
                 {
                   "expression": "\"type\" IN ('NOTE', 'SECTION', 'CHARACTER', 'LOCATION', 'PLANET', 'RACE', 'FACTION', 'ITEM', 'EVENT', 'STORY', 'TIMELINE')",
@@ -1701,11 +1851,6 @@
                   "dataType": "pg/date",
                   "nullable": true
                 },
-                "icon": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
                 "id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -1734,12 +1879,7 @@
                   "dataType": "pg/int4",
                   "nullable": false
                 },
-                "startDate": {
-                  "codecId": "pg/date-string@1",
-                  "dataType": "pg/date",
-                  "nullable": true
-                },
-                "systemKey": {
+                "sectionKey": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true,
@@ -1749,6 +1889,11 @@
                     "namespaceId": "public",
                     "plane": "storage"
                   }
+                },
+                "startDate": {
+                  "codecId": "pg/date-string@1",
+                  "dataType": "pg/date",
+                  "nullable": true
                 },
                 "title": {
                   "codecId": "pg/text@1",
@@ -1837,6 +1982,15 @@
                   "name": "Document_projectId_idx_a96e4d92",
                   "prefix": "Document_projectId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "projectId",
+                    "sectionKey"
+                  ],
+                  "name": "Document_projectId_sectionKey_idx_5edeae5a",
+                  "prefix": "Document_projectId_sectionKey_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -1844,14 +1998,7 @@
                   "id"
                 ]
               },
-              "uniques": [
-                {
-                  "columns": [
-                    "projectId",
-                    "systemKey"
-                  ]
-                }
-              ]
+              "uniques": []
             },
             "DocumentImage": {
               "columns": {
@@ -1870,7 +2017,7 @@
                 "documentId": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
-                  "nullable": false
+                  "nullable": true
                 },
                 "id": {
                   "codecId": "pg/int4@1",
@@ -1890,6 +2037,11 @@
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
                   "nullable": false
+                },
+                "sectionId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
                 },
                 "size": {
                   "codecId": "pg/int4@1",
@@ -1942,6 +2094,26 @@
                     "namespaceId": "public",
                     "tableName": "Project"
                   }
+                },
+                {
+                  "index": {
+                    "name": "DocumentImage_sectionId_idx_5d1ea56b"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "sectionId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "DocumentImage"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ProjectSection"
+                  }
                 }
               ],
               "indexes": [
@@ -1959,6 +2131,14 @@
                   ],
                   "name": "DocumentImage_projectId_idx_a96e4d92",
                   "prefix": "DocumentImage_projectId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "sectionId"
+                  ],
+                  "name": "DocumentImage_sectionId_idx_5d1ea56b",
+                  "prefix": "DocumentImage_sectionId_idx",
                   "unique": false
                 }
               ],
@@ -2231,6 +2411,116 @@
                 }
               ]
             },
+            "ProjectSection": {
+              "checks": [
+                {
+                  "expression": "\"key\" IN ('PROJECT_DESCRIPTION', 'ENVIRONMENT', 'PLOT')",
+                  "name": "ProjectSection_key_check_d6aab579",
+                  "prefix": "ProjectSection_key_check"
+                }
+              ],
+              "columns": {
+                "content": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": ""
+                  },
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "DocumentSystemKey",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "projectId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "ProjectSection_projectId_idx_a96e4d92"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "projectId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ProjectSection"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Project"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "projectId"
+                  ],
+                  "name": "ProjectSection_projectId_idx_a96e4d92",
+                  "prefix": "ProjectSection_projectId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "projectId",
+                    "key"
+                  ]
+                }
+              ]
+            },
             "RefreshToken": {
               "columns": {
                 "claims": {
@@ -2496,10 +2786,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "d458eccf2fe0029dd0cf4d2ec2101030f8c486856a45d836f7352a0f9426b4e1"
+    "storageHash": "72f54d967f004055e7f475db15b1cc2dd535493fe80d422f282c36fe04e0d575"
   },
   "execution": {
-    "executionHash": "7581fa11bc55bf75af85b7c51afe4e988e6c721f5714c64d822c041a0b0ed905",
+    "executionHash": "fe30fb336fe100cf11ab7105f13cade53adfc2b8262d9a38ea2e15ee183912fb",
     "mutations": {
       "defaults": [
         {
@@ -2646,6 +2936,41 @@
           "ref": {
             "entry": "ProjectMember",
             "field": "createdAt",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "ref": {
+            "entry": "ProjectSection",
+            "field": "createdAt",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "ref": {
+            "entry": "ProjectSection",
+            "field": "updatedAt",
             "namespace": "public"
           }
         },

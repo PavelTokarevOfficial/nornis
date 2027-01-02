@@ -3,6 +3,7 @@ import {
   IsEnum,
   IsInt,
   IsNotEmpty,
+  NotEquals,
   IsOptional,
   IsString,
   Matches,
@@ -10,12 +11,14 @@ import {
   Min,
 } from 'class-validator';
 import { DATE_ONLY_PATTERN } from '../document-hierarchy.js';
-import { DOCUMENT_TYPES, type DocumentType } from '../document.types.js';
+import {
+  DOCUMENT_SYSTEM_KEYS,
+  DOCUMENT_TYPES,
+  type DocumentSystemKey,
+  type DocumentType,
+} from '../document.types.js';
 
 const trim = ({ value }: { value: unknown }): unknown =>
-  typeof value === 'string' ? value.trim() : value;
-
-const trimOptionalText = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
 const toNumber = ({ value }: { value: unknown }): unknown => {
@@ -37,12 +40,6 @@ export class CreateDocumentDto {
   type?: DocumentType;
 
   @IsOptional()
-  @Transform(trimOptionalText)
-  @IsString()
-  @MaxLength(32)
-  icon?: string | null;
-
-  @IsOptional()
   @IsString()
   @Matches(DATE_ONLY_PATTERN, { message: 'startDate must use YYYY-MM-DD format' })
   startDate?: string;
@@ -57,6 +54,10 @@ export class CreateDocumentDto {
   @IsInt()
   @Min(1)
   parentId?: number;
+
+  @IsOptional()
+  @IsEnum(DOCUMENT_SYSTEM_KEYS)
+  sectionKey?: DocumentSystemKey;
 }
 
 export class UpdateDocumentDto {
@@ -77,12 +78,6 @@ export class UpdateDocumentDto {
   type?: DocumentType;
 
   @IsOptional()
-  @Transform(trimOptionalText)
-  @IsString()
-  @MaxLength(32)
-  icon?: string | null;
-
-  @IsOptional()
   @IsString()
   @Matches(DATE_ONLY_PATTERN, { message: 'startDate must use YYYY-MM-DD format' })
   startDate?: string;
@@ -94,10 +89,15 @@ export class UpdateDocumentDto {
 }
 
 export class MoveDocumentDto {
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  parentId!: number;
+  parentId?: number;
+
+  @IsOptional()
+  @IsEnum(DOCUMENT_SYSTEM_KEYS)
+  sectionKey?: DocumentSystemKey;
 
   @Type(() => Number)
   @IsInt()
@@ -108,6 +108,6 @@ export class MoveDocumentDto {
 export class UploadDocumentImageDto {
   @Transform(toNumber)
   @IsInt()
-  @Min(1)
+  @NotEquals(0)
   documentId!: number;
 }

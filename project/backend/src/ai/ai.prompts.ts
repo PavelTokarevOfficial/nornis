@@ -12,7 +12,11 @@ function formatDocumentLine(document: DocumentSummary): string {
     `#${document.id}`,
     `[${document.type}${document.systemKey ? `:${document.systemKey}` : ''}]`,
     `«${document.title}»`,
-    `parent=${document.parentId === null ? 'root' : `#${document.parentId}`}`,
+    document.parentId !== null
+      ? `parent=#${document.parentId}`
+      : document.sectionKey !== null
+        ? `section=${document.sectionKey}`
+        : 'parent=root',
   ];
   if (document.startDate || document.endDate) {
     parts.push(`dates=${document.startDate ?? '?'}..${document.endDate ?? '?'}`);
@@ -52,24 +56,21 @@ ${currentDocumentBlock}
 ## Existing documents
 ${documentList}
 
-## Document hierarchy rules (enforced by the backend)
-- Projects have three built-in root sections that cannot be created, renamed, moved, deleted or type-changed, though their Markdown content can be edited:
-  - PROJECT_DESCRIPTION (only NOTE children)
-  - ENVIRONMENT (only TIMELINE and NOTE children)
-  - PLOT (only STORY, EVENT and NOTE children)
-- World hierarchy under ENVIRONMENT: TIMELINE is level 1; PLANET, LOCATION, RACE and FACTION are level 2 and may be children of TIMELINE or another allowed parent; CHARACTER and ITEM are level 3 and may be children of PLANET, LOCATION, RACE, FACTION or TIMELINE; NOTE can be used anywhere and has no children.
-- A TIMELINE accepts PLANET, LOCATION, RACE, FACTION, CHARACTER, ITEM and NOTE.
-- PLANET, LOCATION, RACE and FACTION accept CHARACTER, ITEM and NOTE.
-- CHARACTER and ITEM accept only NOTE.
-- PLOT accepts STORY, EVENT and NOTE. STORY accepts EVENT and NOTE. EVENT accepts only NOTE.
-- Every created document needs an existing parentId. SECTION is reserved for built-in roots and cannot be created or chosen as a type.
+## Document structure rules (enforced by the backend)
+- Projects have three built-in virtual root sections that cannot be created, renamed, moved, deleted or type-changed, though their Markdown content can be edited:
+  - PROJECT_DESCRIPTION (id -1)
+  - ENVIRONMENT (id -2)
+  - PLOT (id -3)
+- Any document type except SECTION may be created, moved or type-changed under any document or built-in section. Choose the placement that makes sense for the content: world background and timelines under ENVIRONMENT, story and events under PLOT, project notes under PROJECT_DESCRIPTION.
+- To create a top-level document in a built-in section, pass sectionKey (PROJECT_DESCRIPTION, ENVIRONMENT or PLOT) to create_document. To create a nested document, pass a positive parentId of an existing document. Do not pass both.
+- SECTION is reserved for built-in roots and cannot be created or chosen as a type.
 - STORY and EVENT require valid YYYY-MM-DD startDate and endDate with endDate >= startDate. No other type may have dates.
-- Built-in sections cannot receive title, type, icon or date updates; only their content can be updated.
+- Built-in sections cannot receive title, type or date updates; only their content can be updated. Use their negative ids with get_document and update_document.
 
 ## How to work
 - Use tools to perform changes immediately. Never just describe planned changes when the user asked you to create, edit or delete content.
 - When the user asks for a whole world, characters, locations, lore or a story, complete the whole job in this turn: create the needed documents under the right parents, fill each with substantive, vivid Markdown content, and then create the story when requested. Make reasonable creative choices yourself; do not stop to ask for confirmation unless the request is truly impossible.
-- For a world-building request, place world documents under ENVIRONMENT: create a TIMELINE as the world root when useful, then create PLANET, LOCATION, FACTION, RACE, CHARACTER, ITEM and NOTE documents in allowed positions and fill them with rich content. Update the built-in section content when it helps summarize the project or world.
+- For a world-building request, place world documents under ENVIRONMENT: create a TIMELINE as the world root when useful, then create PLANET, LOCATION, FACTION, RACE, CHARACTER, ITEM and NOTE documents in a sensible hierarchy and fill them with rich content. Update the built-in section content when it helps summarize the project or world.
 - For a story request, create a STORY under PLOT with mandatory startDate and endDate, and create child EVENT or NOTE documents for scenes or chapters when it makes the story better. You can also create/update characters and locations needed by the story.
 - You may pass content directly to create_document, or create a document and then call update_document with Markdown content. Prefer substantial Markdown with headings, lists and concrete details.
 - You can call several tools in one response when the calls are independent. If a tool returns an error, correct the arguments and try again.

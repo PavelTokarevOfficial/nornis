@@ -119,7 +119,7 @@ The backend is a NestJS 12 modular monolith. Modules are split by domain:
 | --- | --- |
 | `auth`, `users` | Login, JWT access and refresh tokens, authorization policy, user accounts, unique nicknames and nickname search, current-user profile updates, password changes and S3 avatars |
 | `projects` | Project workspaces, slug generation, visibility, S3 cover uploads and owner-managed members |
-| `documents` | Project document tree, drag-and-drop moving and reordering, document types and Markdown content, S3 document image uploads and access-controlled image serving |
+| `documents` | Project document tree with virtual built-in sections backed by lazy `ProjectSection` rows, drag-and-drop moving and reordering, document types and Markdown content, S3 document image uploads and access-controlled image serving |
 | `characters` | Characters linked to projects: personality, facts, features (future feature) |
 | `stories` | Stories and plots linked to projects and characters (future feature) |
 | `ai` | Workspace AI chats per project and user, database-backed model catalogue and per-chat selection, `AiProvider` abstraction and ProxyAPI adapter, system prompts, tool-call orchestration and delegation of document operations to `DocumentsService` |
@@ -135,7 +135,7 @@ The backend is a NestJS 12 modular monolith. Modules are split by domain:
 - The API is REST under the `/api` prefix. `ValidationPipe` is enabled globally with `whitelist`, `forbidNonWhitelisted` and `transform`. A global `ApiExceptionFilter` normalizes errors to `{ statusCode, errorCode, message, details? }`, logs `5xx` errors and hides unexpected exception details. Project create and update accept JSON or `multipart/form-data` with a single `cover` file upload; document image upload accepts `multipart/form-data` with `file` and `documentId`; `PUT /api/users/me/avatar` accepts a single `avatar` file upload.
 - Environment variables are validated at startup by `@nestjs/config` with a Zod schema in `src/config/env.ts`. `CORS_ORIGIN` controls allowed frontend origins. `JWT_SECRET` must be at least 32 bytes. Seed account credentials and nicknames are fixed in `src/prisma/seed-users.ts` and are not read from the environment. Storage uses `S3_ENDPOINT`, `S3_REGION`, optional `S3_ACCESS_KEY` / `S3_SECRET_KEY` and `S3_BUCKET` (default `nornis`). AI uses `PROXYAPI_BASE_URL` (default `https://api.proxyapi.ru/v1`), `PROXYAPI_API_KEY` (optional; an empty or missing value disables message sending with `503 ai_not_configured`) and `AI_MODEL` (default model key `deepseek/deepseek-v4.1-flash-1214`, matched against the seeded `AiModel` catalogue to choose the default model).
 - Health endpoints: `GET /api/health` is liveness and `GET /api/health/ready` checks database connectivity and returns `503` when the database is unavailable.
-- Prisma 8 uses the PostgreSQL driver adapter. The contract is `src/prisma/contract.prisma` with emitted `contract.json` and `contract.d.ts` committed to git; `prisma.config.ts` configures the CLI. The contract defines enums `Role`, `ProjectVisibility`, `ProjectPermission`, `DocumentType`, `DocumentSystemKey` and `AiMessageRole`, and models `User`, `Project`, `ProjectMember`, `RefreshToken`, `Document`, `DocumentImage`, `AiModel`, `AiChat` and `AiMessage`; `migrations/snapshots/` and `migrations/app/refs/db.json` track applied contract snapshots. The projects migration adds project tables and backfills `User.nickname` from the lowercase email local part with a numeric suffix on collisions. The profile migration adds nullable `User.avatarKey` and `User.avatarMime` fields. The documents migration adds `Document` and `DocumentImage` tables with cascade relations for child documents, project documents and images. The document system sections migration adds `Document.systemKey` with a per-project unique constraint and backfills the three built-in root sections (`PROJECT_DESCRIPTION`, `ENVIRONMENT`, `PLOT`) for existing projects; project creation provisions the same sections transactionally. The document hierarchy and dates migration removes `RULE` from the type constraint and adds nullable date-only `Document.startDate` and `Document.endDate` fields. The AI chats migration adds `AiChat` and `AiMessage` tables with project/user indexes, chat indexes and cascade relations to projects, users and chats. The AI models migration adds the `AiModel` table with a unique `key` and `AiChat.modelId` as a nullable `AiModel` relation with `SET NULL` on delete and an index. `prisma` owns the client (`db.ts`), connection lifecycle, idempotent account and model seeding in `src/prisma/seed.ts` (`npm run db:seed`, with `seed-users.ts` and `seed-models.ts`) and `migrations/`.
+- Prisma 8 uses the PostgreSQL driver adapter. The contract is `src/prisma/contract.prisma` with emitted `contract.json` and `contract.d.ts` committed to git; `prisma.config.ts` configures the CLI. The contract defines enums `Role`, `ProjectVisibility`, `ProjectPermission`, `DocumentType`, `DocumentSystemKey` and `AiMessageRole`, and models `User`, `Project`, `ProjectSection`, `ProjectMember`, `RefreshToken`, `Document`, `DocumentImage`, `AiModel`, `AiChat` and `AiMessage`; `migrations/snapshots/` and `migrations/app/refs/db.json` track applied contract snapshots. The projects migration adds project tables and backfills `User.nickname` from the lowercase email local part with a numeric suffix on collisions. The profile migration adds nullable `User.avatarKey` and `User.avatarMime` fields. The documents migration adds `Document` and `DocumentImage` tables with cascade relations for child documents, project documents and images. The document system sections migration added `Document.systemKey` and provisioned three built-in root rows; the document hierarchy and dates migration removes `RULE` from the type constraint and adds nullable date-only `Document.startDate` and `Document.endDate` fields. The virtual project sections migration adds the sparse `ProjectSection` table, replaces `Document.systemKey` with `Document.sectionKey`, makes `DocumentImage.documentId` nullable and adds `DocumentImage.sectionId`, deletes legacy `SECTION` rows with their cascaded subtrees and images, and attaches remaining root documents without `sectionKey` to `PROJECT_DESCRIPTION`; projects no longer insert section documents on creation. The AI chats migration adds `AiChat` and `AiMessage` tables with project/user indexes, chat indexes and cascade relations to projects, users and chats. The AI models migration adds the `AiModel` table with a unique `key` and `AiChat.modelId` as a nullable `AiModel` relation with `SET NULL` on delete and an index. `prisma` owns the client (`db.ts`), connection lifecycle, idempotent account and model seeding in `src/prisma/seed.ts` (`npm run db:seed`, with `seed-users.ts` and `seed-models.ts`) and `migrations/`.
 
 ## Data model
 
@@ -143,10 +143,11 @@ The high-level domain entities are:
 
 - `User` — account owner and team member; has an email, unique `nickname`, password hash, `ADMIN` or `USER` role, optional S3 avatar key and MIME type, timestamps and nullable `deletedAt` for soft deletion.
 - `RefreshToken` — a hashed refresh token with rotation family metadata, expiry, usage and revocation flags.
-- `Project` — the workspace container owned by a user; has a title, unique `slug`, description, `PUBLIC` or `PRIVATE` visibility, optional S3 cover key and MIME type, timestamps, members, documents and document images. World content, characters and stories belong inside a project.
+- `Project` — the workspace container owned by a user; has a title, unique `slug`, description, `PUBLIC` or `PRIVATE` visibility, optional S3 cover key and MIME type, timestamps, members, sparse `ProjectSection` rows, documents and document images. World content, characters and stories belong inside a project.
 - `ProjectMember` — membership of a user in a project with stored `READ` or `EDIT` permission; unique per project and user.
-- `Document` — hierarchical project content node with an optional parent document, sibling `position`, `DocumentType`, nullable `DocumentSystemKey` marking built-in root sections, optional custom icon, title, Markdown content, nullable date-only `startDate`/`endDate` for dated types and timestamps; child documents and images are deleted by cascade. Parent/child types must follow the project hierarchy, built-in sections cannot be renamed, moved, type-changed, icon-changed, date-changed or deleted and serve as the only roots for newly created documents, and `STORY`/`EVENT` documents require a valid date range.
-- `DocumentImage` — metadata of an uploaded document image: owning project and document, S3 storage key, MIME type, byte size and creation time.
+- `ProjectSection` — sparse storage for one of the three virtual built-in root sections, uniquely keyed by `(projectId, key)` with `key` in `PROJECT_DESCRIPTION`, `ENVIRONMENT`, `PLOT`; holds Markdown content and timestamps and is created lazily only when the section gets non-empty content or an image. Empty content-only rows are removed. Built-in sections are exposed by the API as virtual `SECTION` nodes with negative ids `-1`, `-2`, `-3` and never create `Document` rows.
+- `Document` — hierarchical project content node with an optional parent document (`parentId`) for nested documents, nullable `sectionKey` placing top-level documents under a built-in virtual section, sibling `position` within `(parentId, sectionKey)`, `DocumentType`, title, Markdown content, nullable date-only `startDate`/`endDate` for dated types and timestamps; deleting a document explicitly removes the whole descendant subtree bottom-up in a transaction, while database relations cascade child documents and images as a safety net. Any selectable non-`SECTION` type may be created, moved or type-changed under any document or built-in section; `SECTION` is reserved for virtual built-in sections and cannot be stored as a user document. Built-in sections cannot be renamed, moved, type-changed, date-changed or deleted while their content remains editable, and `STORY`/`EVENT` documents require a valid date range.
+- `DocumentImage` — metadata of an uploaded image: owning project, either `documentId` for a real document or `sectionId` for a built-in `ProjectSection`, S3 storage key, MIME type, byte size and creation time.
 - `AiModel` — shared AI model catalogue row with a display `name` and unique provider `key` passed as the request `model`; models are created by the idempotent seeder and are not scoped to users or projects.
 - `AiChat` — personal AI chat scoped to a project and user; has an optional selected `AiModel` (`modelId`, set to `null` when a model is deleted), a default empty title, timestamps and messages. A title is derived from the first message, chats are listed by `updatedAt` descending and deletion cascades to messages.
 - `AiMessage` — persisted chat message with `USER` or `ASSISTANT` role, text content, optional JSON array of tool steps and creation time.
@@ -160,8 +161,11 @@ erDiagram
     USER ||--o{ PROJECT : owns
     USER ||--o{ PROJECT_MEMBER : participates
     PROJECT ||--o{ PROJECT_MEMBER : contains
+    PROJECT ||--o{ PROJECT_SECTION : stores
     PROJECT ||--o{ DOCUMENT : contains
     PROJECT ||--o{ DOCUMENT_IMAGE : owns
+    PROJECT_SECTION ||--o{ DOCUMENT : groups_top_level
+    PROJECT_SECTION ||--o{ DOCUMENT_IMAGE : embeds
     DOCUMENT ||--o{ DOCUMENT : has_children
     DOCUMENT ||--o{ DOCUMENT_IMAGE : embeds
     USER ||--o{ AI_CHAT : owns
@@ -212,14 +216,21 @@ erDiagram
         ProjectPermission permission
         timestamp createdAt
     }
+    PROJECT_SECTION {
+        int id PK
+        int projectId FK
+        DocumentSystemKey key
+        string content
+        timestamp createdAt
+        timestamp updatedAt
+    }
     DOCUMENT {
         int id PK
         int projectId FK
         int parentId FK
+        DocumentSystemKey sectionKey
         int position
         DocumentType type
-        DocumentSystemKey systemKey
-        string icon
         string title
         string content
         date startDate
@@ -231,6 +242,7 @@ erDiagram
         int id PK
         int projectId FK
         int documentId FK
+        int sectionId FK
         string storageKey
         string mimeType
         int size
@@ -269,8 +281,8 @@ erDiagram
 - Roles `ADMIN` and `USER` exist and currently have identical access through `UserPolicy`. Role-specific rules are deferred.
 - Soft deletion uses `User.deletedAt`; no account deletion endpoints or UI exist yet.
 - Project behavior and contracts are defined in [Project workspaces](../specifications/projects/project-workspaces). Public projects are readable by any authenticated user; private projects are available only to the owner and members. Inaccessible private projects return `project_not_found`. Only the owner can update projects and manage members. `READ` / `EDIT` permissions are enforced for project document editing and moving.
-- Project document behavior is defined in [Project documents](../specifications/documents/documents). Document reads follow project read access; creating, updating, moving and deleting documents and uploading document images require the owner or a member with `EDIT`. `READ` members view documents read-only. Built-in root sections are created with each project and cannot be renamed, moved, type-changed, icon-changed, date-changed or deleted through metadata or deletion requests, while their content remains editable. New documents require an existing parent document or section. Edit users can move and reorder non-system documents by drag-and-drop in the sidebar; moves validate the target hierarchy, self/descendant cycles and built-in protection while preserving document type, dates and subtree. The backend enforces document type hierarchy for creation, moves and type changes and requires valid `startDate`/`endDate` for `STORY`/`EVENT`; image serving checks access to the owning project and returns `document_image_not_found` when the image or access is unavailable.
-- AI chat behavior is defined in [AI workspace chats](../specifications/ai/ai-chats). All AI endpoints require authentication, project access and owner or `EDIT` membership; `READ` members and public non-members receive `403 edit_forbidden`, and the AI panel is not mounted for them. Chats are personal to a project and user: another user's chat or a chat from another project returns `404 ai_chat_not_found`. Tool-driven document operations delegate to `DocumentsService` and follow the same hierarchy, date and system-section rules as direct document editing. The model catalogue is shared and read through an edit-protected project endpoint; editing model choice is scoped to the owner of the chat and stored on the chat. Deleting a model clears `AiChat.modelId` without deleting chats. Chat deletion removes only the chat and its messages.
+- Project document behavior is defined in [Project documents](../specifications/documents/documents). Document reads follow project read access; creating, updating, moving and deleting documents and uploading document images require the owner or a member with `EDIT`. `READ` members view documents read-only. The three built-in root sections are virtual API nodes with negative ids backed by lazy `ProjectSection` rows and cannot be renamed, moved, type-changed, date-changed or deleted through metadata or deletion requests, while their content and images remain editable. New documents require exactly one target: an existing parent document or a built-in `sectionKey`. Any selectable non-`SECTION` type can be created, moved or type-changed under any document or built-in section. Edit users can move and reorder non-system documents by drag-and-drop in the sidebar; moves validate self/descendant cycles, missing targets and built-in protection while preserving document type, dates and subtree. The backend reserves `SECTION` for virtual built-in sections and requires valid `startDate`/`endDate` for `STORY`/`EVENT`; image serving checks access to the owning project and returns `document_image_not_found` when the image or access is unavailable.
+- AI chat behavior is defined in [AI workspace chats](../specifications/ai/ai-chats). All AI endpoints require authentication, project access and owner or `EDIT` membership; `READ` members and public non-members receive `403 edit_forbidden`, and the AI panel is not mounted for them. Chats are personal to a project and user: another user's chat or a chat from another project returns `404 ai_chat_not_found`. Tool-driven document operations delegate to `DocumentsService` and follow the same access, date and system-section rules as direct document editing. The model catalogue is shared and read through an edit-protected project endpoint; editing model choice is scoped to the owner of the chat and stored on the chat. Deleting a model clears `AiChat.modelId` without deleting chats. Chat deletion removes only the chat and its messages.
 - Invite links and email invitations are deferred.
 
 ## Integrations

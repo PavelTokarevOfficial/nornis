@@ -25,7 +25,6 @@ const {
   loadProject,
   document,
   displayTitle,
-  allowedPropertiesTypes,
   showPlotNavigation,
   previousDocument,
   nextDocument,
@@ -103,10 +102,10 @@ function onSubmitProperties(values: DocumentPropertiesValues): void {
         <header class="flex flex-wrap items-start justify-between gap-4">
           <div class="flex min-w-0 items-start gap-3">
             <span
-              class="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-card text-2xl"
+              class="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-card"
               aria-hidden="true"
             >
-              {{ getDocumentIcon(document) }}
+              <component :is="getDocumentIcon(document)" class="size-5" />
             </span>
             <div class="min-w-0">
               <h1 class="text-2xl font-semibold tracking-tight break-words">
@@ -252,11 +251,9 @@ function onSubmitProperties(values: DocumentPropertiesValues): void {
         :submitting-label="t('documents.properties.submitting')"
         :submit-error="propertiesError"
         :is-submitting="propertiesSubmitting"
-        :allowed-types="allowedPropertiesTypes"
         :initial-values="{
           title: document.title,
           type: document.type,
-          icon: document.icon ?? '',
           startDate: document.startDate ?? '',
           endDate: document.endDate ?? ''
         }"

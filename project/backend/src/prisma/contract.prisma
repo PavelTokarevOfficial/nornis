@@ -76,11 +76,25 @@ model Project {
   coverImageMime String?
   createdAt      DateTime          @default(now()) @onCreate(now())
   updatedAt      temporal.UpdatedAt
-  members        ProjectMember[]
-  documents      Document[]
-  documentImages DocumentImage[]
+  members         ProjectMember[]
+  sections        ProjectSection[]
+  documents       Document[]
+  documentImages  DocumentImage[]
 
   @@index([ownerId])
+}
+
+model ProjectSection {
+  id        Int              @id @default(autoincrement())
+  projectId Int
+  project   Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  key       DocumentSystemKey
+  content   String           @default("")
+  createdAt DateTime         @default(now()) @onCreate(now())
+  updatedAt temporal.UpdatedAt
+  images    DocumentImage[]
+
+  @@unique([projectId, key])
 }
 
 model ProjectMember {
@@ -119,36 +133,38 @@ model Document {
   parentId  Int?
   parent    Document?      @relation("DocumentTree", fields: [parentId], references: [id], onDelete: Cascade)
   children  Document[]     @relation("DocumentTree")
-  position  Int            @default(0)
-  type      DocumentType   @default(NOTE)
-  systemKey DocumentSystemKey?
-  icon      String?
-  title     String
-  content   String         @default("")
-  startDate Date?
-  endDate   Date?
-  createdAt DateTime       @default(now()) @onCreate(now())
-  updatedAt temporal.UpdatedAt
-  images    DocumentImage[]
+  position   Int                @default(0)
+  type       DocumentType       @default(NOTE)
+  sectionKey DocumentSystemKey?
+  title      String
+  content    String             @default("")
+  startDate  Date?
+  endDate    Date?
+  createdAt  DateTime           @default(now()) @onCreate(now())
+  updatedAt  temporal.UpdatedAt
+  images     DocumentImage[]
 
-  @@unique([projectId, systemKey])
   @@index([projectId])
   @@index([parentId])
+  @@index([projectId, sectionKey])
 }
 
 model DocumentImage {
-  id         Int      @id @default(autoincrement())
+  id         Int             @id @default(autoincrement())
   projectId  Int
-  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  documentId Int
-  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  documentId Int?
+  document   Document?       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sectionId  Int?
+  section    ProjectSection? @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   storageKey String
   mimeType   String
   size       Int
-  createdAt  DateTime @default(now()) @onCreate(now())
+  createdAt  DateTime        @default(now()) @onCreate(now())
 
   @@index([projectId])
   @@index([documentId])
+  @@index([sectionId])
 }
 
 model AiModel {

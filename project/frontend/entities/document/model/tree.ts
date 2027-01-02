@@ -1,5 +1,5 @@
 import { isDatedDocumentType } from './hierarchy'
-import type { DocumentSummary, DocumentTreeNode } from './types'
+import type { DocumentSummary, DocumentSystemKey, DocumentTreeNode } from './types'
 
 function compareDocuments(left: DocumentSummary, right: DocumentSummary): number {
   return left.position - right.position || left.id - right.id
@@ -26,14 +26,58 @@ function comparePlotSiblings(left: DocumentSummary, right: DocumentSummary): num
   return compareDocuments(left, right)
 }
 
+function virtualSectionsByKey(
+  documents: DocumentSummary[]
+): Map<DocumentSystemKey, DocumentSummary> {
+  const result = new Map<DocumentSystemKey, DocumentSummary>()
+  for (const document of documents) {
+    if (document.type === 'SECTION' && document.systemKey !== null) {
+      result.set(document.systemKey, document)
+    }
+  }
+  return result
+}
+
+function resolveParentId(
+  document: DocumentSummary,
+  ids: Set<number>,
+  sections: Map<DocumentSystemKey, DocumentSummary>
+): number | null {
+  if (document.parentId !== null) {
+    return ids.has(document.parentId) ? document.parentId : null
+  }
+  if (document.sectionKey !== null) {
+    return sections.get(document.sectionKey)?.id ?? null
+  }
+  return null
+}
+
+function groupChildrenByParent(
+  documents: DocumentSummary[]
+): Map<number, DocumentSummary[]> {
+  const ids = new Set(documents.map((document) => document.id))
+  const sections = virtualSectionsByKey(documents)
+  const childrenByParent = new Map<number, DocumentSummary[]>()
+  for (const document of documents) {
+    const parentId = resolveParentId(document, ids, sections)
+    if (parentId === null) {
+      continue
+    }
+    const siblings = childrenByParent.get(parentId) ?? []
+    siblings.push(document)
+    childrenByParent.set(parentId, siblings)
+  }
+  return childrenByParent
+}
+
 export function buildDocumentTree(documents: DocumentSummary[]): DocumentTreeNode[] {
   const ids = new Set(documents.map((document) => document.id))
-  const childrenByParent = new Map<number | null, DocumentSummary[]>()
+  const sections = virtualSectionsByKey(documents)
+  const childrenByParent = new Map<number, DocumentSummary[]>()
   const roots: DocumentSummary[] = []
 
   for (const document of documents) {
-    const parentId =
-      document.parentId !== null && ids.has(document.parentId) ? document.parentId : null
+    const parentId = resolveParentId(document, ids, sections)
     if (parentId === null) {
       roots.push(document)
       continue
@@ -79,15 +123,7 @@ export function buildDocumentTree(documents: DocumentSummary[]): DocumentTreeNod
 }
 
 export function getPlotChronologicalDocuments(documents: DocumentSummary[]): DocumentSummary[] {
-  const childrenByParent = new Map<number, number[]>()
-  for (const document of documents) {
-    if (document.parentId === null) {
-      continue
-    }
-    const siblings = childrenByParent.get(document.parentId) ?? []
-    siblings.push(document.id)
-    childrenByParent.set(document.parentId, siblings)
-  }
+  const childrenByParent = groupChildrenByParent(documents)
 
   const plotIds = new Set<number>()
   const queue = documents
@@ -99,7 +135,9 @@ export function getPlotChronologicalDocuments(documents: DocumentSummary[]): Doc
       continue
     }
     plotIds.add(current)
-    queue.push(...(childrenByParent.get(current) ?? []))
+    for (const child of childrenByParent.get(current) ?? []) {
+      queue.push(child.id)
+    }
   }
 
   return documents
@@ -108,14 +146,13 @@ export function getPlotChronologicalDocuments(documents: DocumentSummary[]): Doc
 }
 
 export function collectDocumentSubtreeIds(documents: DocumentSummary[], rootId: number): number[] {
-  const childrenByParent = new Map<number, number[]>()
-  for (const document of documents) {
-    if (document.parentId === null) {
-      continue
-    }
-    const siblings = childrenByParent.get(document.parentId) ?? []
-    siblings.push(document.id)
-    childrenByParent.set(document.parentId, siblings)
+  const childrenByParent = groupChildrenByParent(documents)
+  const childIds = new Map<number, number[]>()
+  for (const [parentId, children] of childrenByParent) {
+    childIds.set(
+      parentId,
+      children.map((child) => child.id)
+    )
   }
 
   const result: number[] = []
@@ -126,7 +163,7 @@ export function collectDocumentSubtreeIds(documents: DocumentSummary[], rootId: 
       continue
     }
     result.push(current)
-    queue.push(...(childrenByParent.get(current) ?? []))
+    queue.push(...(childIds.get(current) ?? []))
   }
   return result
 }
@@ -136,13 +173,41 @@ export function findDocumentAncestorIds(
   documentId: number
 ): number[] {
   const byId = new Map(documents.map((document) => [document.id, document]))
+  const sections = virtualSectionsByKey(documents)
   const ancestors: number[] = []
-  let current = byId.get(documentId)
   const seen = new Set<number>()
+  let current = byId.get(documentId)
+
+  if (!current) {
+    return ancestors
+  }
+  if (current.parentId === null) {
+    if (current.sectionKey !== null) {
+      const section = sections.get(current.sectionKey)
+      if (section) {
+        ancestors.push(section.id)
+      }
+    }
+    return ancestors
+  }
+
   while (current && current.parentId !== null && !seen.has(current.id)) {
     seen.add(current.id)
-    ancestors.push(current.parentId)
-    current = byId.get(current.parentId)
+    const ancestorsParent = byId.get(current.parentId)
+    if (!ancestorsParent) {
+      break
+    }
+    ancestors.push(ancestorsParent.id)
+    if (ancestorsParent.parentId === null) {
+      if (ancestorsParent.sectionKey !== null) {
+        const section = sections.get(ancestorsParent.sectionKey)
+        if (section) {
+          ancestors.push(section.id)
+        }
+      }
+      break
+    }
+    current = ancestorsParent
   }
   return ancestors
 }

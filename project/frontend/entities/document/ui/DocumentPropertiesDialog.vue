@@ -24,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '~~/shared/ui'
-import { DOCUMENT_TYPE_PRESETS, getDocumentTypePreset } from '../model/documentPresets'
+import { DOCUMENT_TYPE_PRESETS } from '../model/documentPresets'
 import { isDatedDocumentType } from '../model/hierarchy'
 import {
   documentPropertiesSchema,
@@ -40,11 +40,9 @@ const props = defineProps<{
   submittingLabel: string
   submitError: string | null
   isSubmitting: boolean
-  allowedTypes?: DocumentType[]
   initialValues?: {
     title?: string
     type?: DocumentType
-    icon?: string
     startDate?: string
     endDate?: string
   }
@@ -57,24 +55,18 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const typeOptions = computed(() => {
-  const allowed = props.allowedTypes
-  const presets =
-    allowed === undefined
-      ? DOCUMENT_TYPE_PRESETS
-      : DOCUMENT_TYPE_PRESETS.filter((preset) => allowed.includes(preset.type))
-  return presets.map((preset) => ({
+const typeOptions = computed(() =>
+  DOCUMENT_TYPE_PRESETS.map((preset) => ({
     type: preset.type as DocumentSelectableType,
-    defaultIcon: preset.defaultIcon
+    icon: preset.icon
   }))
-})
+)
 
 const { handleSubmit, resetForm, values } = useForm<DocumentPropertiesValues>({
   validationSchema: toTypedSchema(documentPropertiesSchema(t)),
   initialValues: {
     title: '',
     type: 'NOTE',
-    icon: '',
     startDate: '',
     endDate: ''
   }
@@ -82,17 +74,11 @@ const { handleSubmit, resetForm, values } = useForm<DocumentPropertiesValues>({
 
 const datesVisible = computed(() => isDatedDocumentType(values.type))
 
-const iconPlaceholder = computed(() =>
-  t('documents.form.iconPlaceholder', {
-    icon: getDocumentTypePreset(values.type ?? 'NOTE').defaultIcon
-  })
-)
 
 const submit = handleSubmit((formValues) => {
   const payload: DocumentPropertiesValues = {
     title: formValues.title.trim(),
-    type: formValues.type,
-    icon: formValues.icon.trim()
+    type: formValues.type
   }
   if (isDatedDocumentType(formValues.type)) {
     payload.startDate = (formValues.startDate ?? '').trim()
@@ -114,7 +100,6 @@ watch(
       values: {
         title: props.initialValues?.title ?? '',
         type,
-        icon: props.initialValues?.icon ?? '',
         startDate: props.initialValues?.startDate ?? '',
         endDate: props.initialValues?.endDate ?? ''
       }
@@ -161,7 +146,7 @@ watch(
                     :key="preset.type"
                     :value="preset.type"
                   >
-                    <span aria-hidden="true">{{ preset.defaultIcon }}</span>
+                    <component :is="preset.icon" class="size-4 shrink-0" aria-hidden="true" />
                     {{ t(`documents.types.${preset.type}`) }}
                   </SelectItem>
                 </SelectContent>
@@ -195,16 +180,6 @@ watch(
           </div>
         </template>
 
-        <FormField v-slot="{ componentField }" name="icon">
-          <FormItem>
-            <FormLabel>{{ t('documents.form.icon') }}</FormLabel>
-            <FormControl>
-              <Input v-bind="componentField" :placeholder="iconPlaceholder" />
-            </FormControl>
-            <p class="text-xs text-muted-foreground">{{ t('documents.form.iconHelp') }}</p>
-            <FormMessage />
-          </FormItem>
-        </FormField>
 
         <DialogFooter>
           <Button

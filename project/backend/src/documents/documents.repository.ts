@@ -3,6 +3,24 @@ import { and } from '@prisma/orm-postgres/orm-client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { DocumentSystemKey, DocumentType } from './document.types.js';
 
+export type DocumentParentTarget =
+  | { parentId: number; sectionKey: null }
+  | { parentId: null; sectionKey: DocumentSystemKey };
+
+interface DocumentTreeRow {
+  id: number;
+  parentId: number | null;
+  sectionKey: DocumentSystemKey | null;
+  position: number;
+}
+
+function sameGroup(
+  left: Pick<DocumentTreeRow, 'parentId' | 'sectionKey'>,
+  right: Pick<DocumentTreeRow, 'parentId' | 'sectionKey'>,
+): boolean {
+  return left.parentId === right.parentId && left.sectionKey === right.sectionKey;
+}
+
 @Injectable()
 export class DocumentsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -15,6 +33,10 @@ export class DocumentsRepository {
     return this.prisma.client.orm.public.DocumentImage;
   }
 
+  private get sections() {
+    return this.prisma.client.orm.public.ProjectSection;
+  }
+
   async listByProject(projectId: number) {
     const rows = await this.documents
       .where({ projectId })
@@ -22,10 +44,9 @@ export class DocumentsRepository {
         'id',
         'projectId',
         'parentId',
+        'sectionKey',
         'position',
         'type',
-        'systemKey',
-        'icon',
         'title',
         'startDate',
         'endDate',
@@ -46,15 +67,18 @@ export class DocumentsRepository {
 
   async findMaxPosition(
     projectId: number,
-    parentId: number | null,
+    target: DocumentParentTarget,
   ): Promise<number> {
     const row = await this.documents
       .where((document) =>
         and(
           document.projectId.eq(projectId),
-          parentId === null
-            ? document.parentId.isNull()
-            : document.parentId.eq(parentId),
+          target.parentId !== null
+            ? document.parentId.eq(target.parentId)
+            : and(
+                document.parentId.isNull(),
+                document.sectionKey.eq(target.sectionKey),
+              ),
         ),
       )
       .select('position')
@@ -67,10 +91,9 @@ export class DocumentsRepository {
   async create(data: {
     projectId: number;
     parentId: number | null;
+    sectionKey: DocumentSystemKey | null;
     position: number;
     type: DocumentType;
-    systemKey?: DocumentSystemKey | null;
-    icon: string | null;
     title: string;
     content: string;
     startDate: string | null;
@@ -85,7 +108,6 @@ export class DocumentsRepository {
       title?: string;
       content?: string;
       type?: DocumentType;
-      icon?: string | null;
       startDate?: string | null;
       endDate?: string | null;
     },
@@ -96,32 +118,45 @@ export class DocumentsRepository {
   async move(
     projectId: number,
     documentId: number,
-    parentId: number,
+    target: DocumentParentTarget,
     position: number,
   ): Promise<void> {
     await this.prisma.client.transaction(async (tx) => {
       const documents = tx.orm.public.Document;
       const rows = await documents
         .where({ projectId })
-        .select('id', 'parentId', 'position')
+        .select('id', 'parentId', 'sectionKey', 'position')
         .all();
       const moved = rows.find((row) => row.id === documentId);
       if (!moved) {
         return;
       }
-      const oldParentId = moved.parentId;
-      const sortSiblings = (
-        parent: number | null,
-      ): Array<{ id: number; parentId: number | null; position: number }> =>
+      const oldGroup = {
+        parentId: moved.parentId,
+        sectionKey: moved.sectionKey,
+      };
+      const targetGroup = {
+        parentId: target.parentId,
+        sectionKey: target.sectionKey,
+      };
+      const sortSiblings = (group: {
+        parentId: number | null;
+        sectionKey: DocumentSystemKey | null;
+      }): DocumentTreeRow[] =>
         rows
-          .filter((row) => row.parentId === parent && row.id !== documentId)
+          .filter(
+            (row) =>
+              row.id !== documentId && sameGroup(row, group),
+          )
           .sort(
             (left, right) =>
               left.position - right.position || left.id - right.id,
           );
-      const oldSiblings = sortSiblings(oldParentId);
-      const targetSiblings =
-        oldParentId === parentId ? oldSiblings : sortSiblings(parentId);
+      const oldSiblings = sortSiblings(oldGroup);
+      const sameTargetGroup = sameGroup(oldGroup, targetGroup);
+      const targetSiblings = sameTargetGroup
+        ? oldSiblings
+        : sortSiblings(targetGroup);
       const targetIndex = Math.max(
         0,
         Math.min(position, targetSiblings.length),
@@ -129,11 +164,12 @@ export class DocumentsRepository {
       const reorderedTarget = [...targetSiblings];
       reorderedTarget.splice(targetIndex, 0, {
         id: moved.id,
-        parentId,
+        parentId: target.parentId,
+        sectionKey: target.sectionKey,
         position: targetIndex,
       });
 
-      if (oldParentId !== parentId) {
+      if (!sameTargetGroup) {
         for (const [index, row] of oldSiblings.entries()) {
           if (row.position !== index) {
             await documents
@@ -145,9 +181,11 @@ export class DocumentsRepository {
 
       for (const [index, row] of reorderedTarget.entries()) {
         if (row.id === documentId) {
-          await documents
-            .where({ id: row.id })
-            .updateFirst({ parentId, position: index });
+          await documents.where({ id: row.id }).updateFirst({
+            parentId: target.parentId,
+            sectionKey: target.sectionKey,
+            position: index,
+          });
           continue;
         }
         if (row.position !== index) {
@@ -159,8 +197,17 @@ export class DocumentsRepository {
     });
   }
 
-  async delete(id: number) {
-    return this.documents.where({ id }).deleteFirst();
+  async deleteSubtree(projectId: number, documentIds: number[]): Promise<void> {
+    if (documentIds.length === 0) {
+      return;
+    }
+    await this.prisma.client.transaction(async (tx) => {
+      const documents = tx.orm.public.Document;
+      const orderedIds = [...new Set(documentIds)].reverse();
+      for (const id of orderedIds) {
+        await documents.where({ projectId, id }).deleteFirst();
+      }
+    });
   }
 
   async listTreeIdentifiers(projectId: number) {
@@ -185,7 +232,8 @@ export class DocumentsRepository {
 
   async createImage(data: {
     projectId: number;
-    documentId: number;
+    documentId: number | null;
+    sectionId: number | null;
     storageKey: string;
     mimeType: string;
     size: number;
@@ -195,5 +243,75 @@ export class DocumentsRepository {
 
   async findImageById(id: number) {
     return this.images.where({ id }).first();
+  }
+
+  async findSection(projectId: number, key: DocumentSystemKey) {
+    return this.sections.where({ projectId, key }).first();
+  }
+
+  async saveSectionContent(
+    projectId: number,
+    key: DocumentSystemKey,
+    content: string,
+  ) {
+    return this.prisma.client.transaction(async (tx) => {
+      const sections = tx.orm.public.ProjectSection;
+      const existing = await sections.where({ projectId, key }).first();
+      if (content.length === 0) {
+        if (!existing) {
+          return null;
+        }
+        const image = await tx.orm.public.DocumentImage.where({
+          sectionId: existing.id,
+        })
+          .select('id')
+          .first();
+        if (!image) {
+          await sections.where({ id: existing.id }).deleteFirst();
+          return null;
+        }
+        if (existing.content.length === 0) {
+          return existing;
+        }
+        return sections.where({ id: existing.id }).updateFirst({ content });
+      }
+      if (!existing) {
+        return sections.create({ projectId, key, content });
+      }
+      if (existing.content === content) {
+        return existing;
+      }
+      return sections.where({ id: existing.id }).updateFirst({ content });
+    });
+  }
+
+  async createSectionImage(data: {
+    projectId: number;
+    key: DocumentSystemKey;
+    storageKey: string;
+    mimeType: string;
+    size: number;
+  }) {
+    return this.prisma.client.transaction(async (tx) => {
+      const sections = tx.orm.public.ProjectSection;
+      const existing = await sections
+        .where({ projectId: data.projectId, key: data.key })
+        .first();
+      const section =
+        existing ??
+        (await sections.create({
+          projectId: data.projectId,
+          key: data.key,
+          content: '',
+        }));
+      return tx.orm.public.DocumentImage.create({
+        projectId: data.projectId,
+        documentId: null,
+        sectionId: section.id,
+        storageKey: data.storageKey,
+        mimeType: data.mimeType,
+        size: data.size,
+      });
+    });
   }
 }

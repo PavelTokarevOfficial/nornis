@@ -1,12 +1,10 @@
 import { computed, ref, watch, type InjectionKey } from 'vue'
 import {
-  allowedChildTypes,
   buildDocumentTree,
   collectDocumentSubtreeIds,
   findDocumentAncestorIds,
   getDocumentDisplayTitle,
   isDatedDocumentType,
-  isDocumentTypeAllowedAsChild,
   isSystemDocument,
   useDocumentTreeStore,
   type CreateDocumentInput,
@@ -47,11 +45,11 @@ export function useDocumentTree(project: () => ProjectDetail) {
 
   const activeId = computed<number | null>(() => {
     const raw = route.params.documentId
-    if (typeof raw !== 'string') {
+    if (typeof raw !== 'string' || !/^-?\d+$/.test(raw)) {
       return null
     }
     const parsed = Number(raw)
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+    return Number.isInteger(parsed) && parsed !== 0 ? parsed : null
   })
 
   const createOpen = ref(false)
@@ -62,13 +60,6 @@ export function useDocumentTree(project: () => ProjectDetail) {
     }
     const parent = store.findSummary(createParentId.value)
     return parent ? getDocumentDisplayTitle(parent, t) : null
-  })
-  const createAllowedTypes = computed(() => {
-    if (createParentId.value === null) {
-      return []
-    }
-    const parent = store.findSummary(createParentId.value)
-    return parent ? allowedChildTypes(parent) : []
   })
   const createError = ref<string | null>(null)
   const createSubmitting = ref(false)
@@ -146,7 +137,7 @@ export function useDocumentTree(project: () => ProjectDetail) {
 
   function openCreate(parentId: number): void {
     const parent = store.findSummary(parentId)
-    if (!parent || allowedChildTypes(parent).length === 0) {
+    if (!parent) {
       return
     }
     createParentId.value = parentId
@@ -162,11 +153,16 @@ export function useDocumentTree(project: () => ProjectDetail) {
     createError.value = null
     createSubmitting.value = true
     try {
+      const parent = store.findSummary(parentId)
+      if (!parent) {
+        return
+      }
       const input: CreateDocumentInput = {
         title: values.title,
         type: values.type,
-        icon: values.icon.length > 0 ? values.icon : null,
-        parentId
+        ...(isSystemDocument(parent) && parent.systemKey !== null
+          ? { sectionKey: parent.systemKey }
+          : { parentId: parent.id })
       }
       if (isDatedDocumentType(values.type)) {
         input.startDate = values.startDate ?? ''
@@ -241,10 +237,57 @@ export function useDocumentTree(project: () => ProjectDetail) {
     return left.position - right.position || left.id - right.id
   }
 
-  function siblingsByPosition(parentId: number, excludeId: number): DocumentSummary[] {
+  function childrenOf(target: DocumentSummary, excludeId: number): DocumentSummary[] {
+    if (isSystemDocument(target)) {
+      if (target.systemKey === null) {
+        return []
+      }
+      return store.documents
+        .filter(
+          (document) =>
+            document.parentId === null &&
+            document.sectionKey === target.systemKey &&
+            document.id !== excludeId
+        )
+        .sort(compareSiblingPositions)
+    }
     return store.documents
-      .filter((document) => document.parentId === parentId && document.id !== excludeId)
+      .filter((document) => document.parentId === target.id && document.id !== excludeId)
       .sort(compareSiblingPositions)
+  }
+
+  function siblingDocuments(target: DocumentSummary, excludeId: number): DocumentSummary[] {
+    if (isSystemDocument(target)) {
+      return []
+    }
+    if (target.parentId !== null) {
+      return store.documents
+        .filter((document) => document.parentId === target.parentId && document.id !== excludeId)
+        .sort(compareSiblingPositions)
+    }
+    if (target.sectionKey !== null) {
+      return store.documents
+        .filter(
+          (document) =>
+            document.parentId === null &&
+            document.sectionKey === target.sectionKey &&
+            document.id !== excludeId
+        )
+        .sort(compareSiblingPositions)
+    }
+    return []
+  }
+
+  function siblingTargetPayload(
+    target: DocumentSummary
+  ): Pick<MoveDocumentInput, 'parentId' | 'sectionKey'> | null {
+    if (target.parentId !== null) {
+      return { parentId: target.parentId }
+    }
+    if (target.sectionKey !== null) {
+      return { sectionKey: target.sectionKey }
+    }
+    return null
   }
 
   function isInsidePlotSubtree(documentId: number | null): boolean {
@@ -255,16 +298,30 @@ export function useDocumentTree(project: () => ProjectDetail) {
     let current = byId.get(documentId)
     const seen = new Set<number>()
     while (current && !seen.has(current.id)) {
-      if (current.systemKey === 'PLOT') {
+      if (current.systemKey === 'PLOT' || current.sectionKey === 'PLOT') {
         return true
       }
       seen.add(current.id)
-      if (current.parentId === null) {
-        return false
+      if (current.parentId !== null) {
+        current = byId.get(current.parentId)
+        continue
       }
-      current = byId.get(current.parentId)
+      return false
     }
     return false
+  }
+
+  function plotGroupAncestorId(target: DocumentSummary): number | null {
+    if (target.parentId !== null) {
+      return target.parentId
+    }
+    if (target.sectionKey !== null) {
+      const section = store.documents.find(
+        (document) => document.type === 'SECTION' && document.systemKey === target.sectionKey
+      )
+      return section?.id ?? null
+    }
+    return null
   }
 
   function canDropInside(
@@ -272,10 +329,7 @@ export function useDocumentTree(project: () => ProjectDetail) {
     target: DocumentSummary,
     subtreeIds: Set<number>
   ): boolean {
-    if (target.id === dragged.id || subtreeIds.has(target.id)) {
-      return false
-    }
-    return isDocumentTypeAllowedAsChild(target, dragged.type)
+    return target.id !== dragged.id && !subtreeIds.has(target.id)
   }
 
   function canDropAsSibling(
@@ -283,15 +337,16 @@ export function useDocumentTree(project: () => ProjectDetail) {
     target: DocumentSummary,
     subtreeIds: Set<number>
   ): boolean {
-    if (target.parentId === null || target.id === dragged.id || subtreeIds.has(target.id)) {
-      return false
-    }
-    const parent = store.findSummary(target.parentId)
-    if (!parent || !isDocumentTypeAllowedAsChild(parent, dragged.type)) {
+    if (
+      isSystemDocument(target) ||
+      target.id === dragged.id ||
+      subtreeIds.has(target.id) ||
+      (target.parentId === null && target.sectionKey === null)
+    ) {
       return false
     }
     if (
-      isInsidePlotSubtree(target.parentId) &&
+      isInsidePlotSubtree(plotGroupAncestorId(target)) &&
       (isDatedDocumentType(dragged.type) || isDatedDocumentType(target.type))
     ) {
       return false
@@ -345,21 +400,31 @@ export function useDocumentTree(project: () => ProjectDetail) {
     placement: DocumentDropPlacement
   ): MoveDocumentInput | null {
     if (placement === 'inside') {
+      if (isSystemDocument(target)) {
+        if (target.systemKey === null) {
+          return null
+        }
+        return {
+          sectionKey: target.systemKey,
+          position: childrenOf(target, dragged.id).length
+        }
+      }
       return {
         parentId: target.id,
-        position: siblingsByPosition(target.id, dragged.id).length
+        position: childrenOf(target, dragged.id).length
       }
     }
-    if (target.parentId === null) {
+    const payload = siblingTargetPayload(target)
+    if (!payload) {
       return null
     }
-    const siblings = siblingsByPosition(target.parentId, dragged.id)
+    const siblings = siblingDocuments(target, dragged.id)
     const targetIndex = siblings.findIndex((document) => document.id === target.id)
     if (targetIndex === -1) {
       return null
     }
     return {
-      parentId: target.parentId,
+      ...payload,
       position: placement === 'before' ? targetIndex : targetIndex + 1
     }
   }
@@ -490,7 +555,6 @@ export function useDocumentTree(project: () => ProjectDetail) {
     createOpen,
     createParentId,
     createParentTitle,
-    createAllowedTypes,
     createError,
     createSubmitting,
     openCreate,
