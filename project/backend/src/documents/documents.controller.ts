@@ -15,7 +15,11 @@ import { Can } from '@nestjs/authorization';
 import { UserPolicy } from '../auth/user.policy.js';
 import type { PublicUser } from '../users/user.types.js';
 import type { DocumentDetail, DocumentSummary } from './document.types.js';
-import { CreateDocumentDto, UpdateDocumentDto } from './dto/documents.dto.js';
+import {
+  CreateDocumentDto,
+  MoveDocumentDto,
+  UpdateDocumentDto,
+} from './dto/documents.dto.js';
 import { DocumentsService } from './documents.service.js';
 
 @Controller('projects/:slug/documents')
@@ -47,6 +51,16 @@ export class DocumentsController {
     @CurrentUser() user: PublicUser,
   ): Promise<DocumentDetail> {
     return this.documents.getDocument(slug, documentId, user);
+  }
+
+  @Patch(':documentId/move')
+  move(
+    @Param('slug') slug: string,
+    @Param('documentId', ParseIntPipe) documentId: number,
+    @Body() dto: MoveDocumentDto,
+    @CurrentUser() user: PublicUser,
+  ): Promise<DocumentSummary[]> {
+    return this.documents.moveDocument(slug, documentId, dto, user);
   }
 
   @Patch(':documentId')

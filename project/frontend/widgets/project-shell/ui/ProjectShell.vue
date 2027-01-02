@@ -163,11 +163,14 @@ const { t, locale, localePath, user, isDark, loggingOut, changeLocale, selectThe
     </Sidebar>
 
     <SidebarInset>
-      <div class="relative flex min-h-svh flex-1 flex-col">
-        <div class="absolute top-3 left-3 z-20 md:hidden">
-          <SidebarTrigger :label="t('app.toggleSidebar')" />
+      <div class="flex min-h-svh w-full min-w-0 flex-1">
+        <div class="relative flex min-h-svh min-w-0 flex-1 flex-col">
+          <div class="absolute top-3 left-3 z-20 md:hidden">
+            <SidebarTrigger :label="t('app.toggleSidebar')" />
+          </div>
+          <slot />
         </div>
-        <slot />
+        <slot name="side-panel" />
       </div>
     </SidebarInset>
   </SidebarProvider>

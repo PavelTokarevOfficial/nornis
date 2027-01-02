@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LoaderCircle } from '@lucide/vue'
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import { DocumentPropertiesDialog, type DocumentPropertiesValues } from '~~/entities/document'
 import type { ProjectDetail } from '~~/entities/project'
 import {
@@ -11,7 +11,7 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel
 } from '~~/shared/ui'
-import { useDocumentTree } from '../model/useDocumentTree'
+import { documentTreeDragKey, useDocumentTree } from '../model/useDocumentTree'
 import DocumentDeleteDialog from './DocumentDeleteDialog.vue'
 import DocumentRenameDialog from './DocumentRenameDialog.vue'
 import DocumentTreeNode from './DocumentTreeNode.vue'
@@ -49,8 +49,12 @@ const {
   deleteError,
   deleteSubmitting,
   openDelete,
-  submitDelete
+  submitDelete,
+  drag,
+  moveError
 } = useDocumentTree(() => props.project)
+
+provide(documentTreeDragKey, drag)
 
 const createDescription = computed(() => {
   if (createParentTitle.value === null) {
@@ -73,6 +77,9 @@ function onCreateSubmit(values: DocumentPropertiesValues): void {
     </div>
 
     <SidebarGroupContent>
+      <Alert v-if="moveError" variant="destructive" class="mx-1 mb-2 p-2">
+        <AlertDescription class="text-xs">{{ moveError }}</AlertDescription>
+      </Alert>
       <div
         v-if="loading && tree.length === 0"
         class="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground"

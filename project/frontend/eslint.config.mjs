@@ -10,6 +10,12 @@ export default withNuxt(
     }
   },
   {
+    files: ['shared/ui/markdown/MarkdownContent.vue'],
+    rules: {
+      'vue/no-v-html': 'off'
+    }
+  },
+  {
     files: [
       'app/**/*.vue',
       'pages/**/*.vue',

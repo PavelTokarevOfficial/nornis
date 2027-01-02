@@ -8,6 +8,11 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
 export interface ApiClient {
   request<T>(path: string, options?: ApiRequestOptions): Promise<T>
   requestBlob(path: string, options?: ApiRequestOptions): Promise<Blob>
+  streamNdjson<T>(
+    path: string,
+    options: ApiRequestOptions,
+    onEvent: (event: T) => void | Promise<void>
+  ): Promise<void>
 }
 
 export class ApiError extends Error {
@@ -99,7 +104,10 @@ export function createApiClient(config: { baseUrl: string; fetchFn?: typeof fetc
         headers,
         body: serializeBody(body, headers)
       })
-    } catch {
+    } catch (cause) {
+      if (init.signal?.aborted) {
+        throw cause
+      }
       throw new ApiError(0, 'network_error', 'Network request failed')
     }
 
@@ -144,7 +152,63 @@ export function createApiClient(config: { baseUrl: string; fetchFn?: typeof fetc
     return response.blob()
   }
 
-  return { request, requestBlob }
+  async function streamNdjson<T>(
+    path: string,
+    options: ApiRequestOptions,
+    onEvent: (event: T) => void | Promise<void>
+  ): Promise<void> {
+    const response = await execute(path, options)
+    const reader = response.body?.getReader()
+    if (!reader) {
+      throw new ApiError(0, 'stream_error', 'Response stream is not readable')
+    }
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    async function dispatchLine(line: string): Promise<void> {
+      const trimmed = line.trim()
+      if (trimmed.length === 0) {
+        return
+      }
+      let event: T
+      try {
+        event = JSON.parse(trimmed) as T
+      } catch {
+        throw new ApiError(0, 'stream_error', 'Invalid stream event')
+      }
+      await onEvent(event)
+    }
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) {
+          break
+        }
+        buffer += decoder.decode(value, { stream: true })
+        let newlineIndex = buffer.indexOf('\n')
+        while (newlineIndex !== -1) {
+          const line = buffer.slice(0, newlineIndex).replace(/\r$/, '')
+          buffer = buffer.slice(newlineIndex + 1)
+          await dispatchLine(line)
+          newlineIndex = buffer.indexOf('\n')
+        }
+      }
+      buffer += decoder.decode()
+      if (buffer.length > 0) {
+        await dispatchLine(buffer)
+      }
+    } catch (cause) {
+      if (options.signal?.aborted || cause instanceof ApiError) {
+        throw cause
+      }
+      throw new ApiError(0, 'stream_error', 'Response stream interrupted')
+    } finally {
+      reader.releaseLock()
+    }
+  }
+
+  return { request, requestBlob, streamNdjson }
 }
 
 export function useApi(): ApiClient {

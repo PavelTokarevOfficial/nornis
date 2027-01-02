@@ -849,6 +849,271 @@ describe('Documents (e2e)', () => {
     expect(listed.find((entry) => entry.id === noteInsideStory.id)).toBeDefined();
   });
 
+  it('moves and reorders documents while preserving hierarchy and positions', async () => {
+    const owner = await createUser();
+    const reader = await createUser();
+    const project = await createProject(owner.token, {
+      title: `Moves ${randomUUID().slice(0, 6)}`,
+    });
+    await addMember(owner.token, project.slug, reader.nickname, 'READ');
+
+    const initial = await listDocuments(owner.token, project.slug);
+    const description = systemSection(initial, 'PROJECT_DESCRIPTION');
+    const environment = systemSection(initial, 'ENVIRONMENT');
+    const plot = systemSection(initial, 'PLOT');
+
+    const noteA = await createDocument(owner.token, project.slug, {
+      title: 'Заметка A',
+      parentId: environment.id,
+    });
+    const noteB = await createDocument(owner.token, project.slug, {
+      title: 'Заметка B',
+      parentId: environment.id,
+    });
+    const noteC = await createDocument(owner.token, project.slug, {
+      title: 'Заметка C',
+      parentId: environment.id,
+    });
+    const timeline = await createDocument(owner.token, project.slug, {
+      title: 'Таймлайн',
+      parentId: environment.id,
+      type: 'TIMELINE',
+    });
+    const secondTimeline = await createDocument(owner.token, project.slug, {
+      title: 'Второй таймлайн',
+      parentId: environment.id,
+      type: 'TIMELINE',
+    });
+    const planet = await createDocument(owner.token, project.slug, {
+      title: 'Планета',
+      parentId: timeline.id,
+      type: 'PLANET',
+    });
+    const planetNote = await createDocument(owner.token, project.slug, {
+      title: 'Заметка о планете',
+      parentId: planet.id,
+    });
+    const descriptionNote = await createDocument(owner.token, project.slug, {
+      title: 'Заметка описания',
+      parentId: description.id,
+    });
+    const laterStory = await createDocument(owner.token, project.slug, {
+      title: 'Поздняя история',
+      parentId: plot.id,
+      type: 'STORY',
+      startDate: '2026-02-01',
+      endDate: '2026-02-10',
+    });
+    const earlierStory = await createDocument(owner.token, project.slug, {
+      title: 'Ранняя история',
+      parentId: plot.id,
+      type: 'STORY',
+      startDate: '2026-01-01',
+      endDate: '2026-01-10',
+    });
+    const plotNote = await createDocument(owner.token, project.slug, {
+      title: 'Заметка сюжета',
+      parentId: plot.id,
+    });
+    const event = await createDocument(owner.token, project.slug, {
+      title: 'Событие',
+      parentId: plot.id,
+      type: 'EVENT',
+      startDate: '2026-01-05',
+      endDate: '2026-01-06',
+    });
+
+    const move = (documentId: number, body: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .patch(`/api/projects/${project.slug}/documents/${documentId}/move`)
+        .set(auth(owner.token))
+        .send(body);
+
+    const childrenOf = (
+      documents: DocumentSummaryBody[],
+      parentId: number,
+    ): DocumentSummaryBody[] =>
+      documents
+        .filter((document) => document.parentId === parentId)
+        .sort(
+          (left, right) =>
+            left.position - right.position || left.id - right.id,
+        );
+
+    const reordered = await move(noteC.id, {
+      parentId: environment.id,
+      position: 0,
+    }).expect(200);
+    expect(
+      childrenOf(reordered.body as DocumentSummaryBody[], environment.id).map(
+        (document) => [document.id, document.position],
+      ),
+    ).toEqual([
+      [noteC.id, 0],
+      [noteA.id, 1],
+      [noteB.id, 2],
+      [timeline.id, 3],
+      [secondTimeline.id, 4],
+    ]);
+
+    const reorderedAgain = await move(noteA.id, {
+      parentId: environment.id,
+      position: 2,
+    }).expect(200);
+    expect(
+      childrenOf(
+        reorderedAgain.body as DocumentSummaryBody[],
+        environment.id,
+      ).map((document) => [document.id, document.position]),
+    ).toEqual([
+      [noteC.id, 0],
+      [noteB.id, 1],
+      [noteA.id, 2],
+      [timeline.id, 3],
+      [secondTimeline.id, 4],
+    ]);
+
+    const reparented = await move(planet.id, {
+      parentId: secondTimeline.id,
+      position: 99,
+    }).expect(200);
+    const reparentedBody = reparented.body as DocumentSummaryBody[];
+    expect(reparentedBody.find((document) => document.id === planet.id)).toMatchObject({
+      parentId: secondTimeline.id,
+      position: 0,
+    });
+    expect(childrenOf(reparentedBody, timeline.id)).toEqual([]);
+    expect(
+      childrenOf(reparentedBody, planet.id).map((document) => document.id),
+    ).toEqual([planetNote.id]);
+
+    const movedIntoNewParent = await move(descriptionNote.id, {
+      parentId: secondTimeline.id,
+      position: 0,
+    }).expect(200);
+    const movedIntoNewParentBody = movedIntoNewParent.body as DocumentSummaryBody[];
+    expect(childrenOf(movedIntoNewParentBody, description.id)).toEqual([]);
+    expect(
+      childrenOf(movedIntoNewParentBody, secondTimeline.id).map(
+        (document) => [document.id, document.position],
+      ),
+    ).toEqual([
+      [descriptionNote.id, 0],
+      [planet.id, 1],
+    ]);
+    expect(
+      movedIntoNewParentBody.find((document) => document.id === planetNote.id)
+        ?.parentId,
+    ).toBe(planet.id);
+
+    const plotReordered = await move(plotNote.id, {
+      parentId: plot.id,
+      position: 0,
+    }).expect(200);
+    const plotReorderedBody = plotReordered.body as DocumentSummaryBody[];
+    expect(
+      childrenOf(plotReorderedBody, plot.id).map((document) => [
+        document.id,
+        document.position,
+        document.type,
+      ]),
+    ).toEqual([
+      [plotNote.id, 0, 'NOTE'],
+      [laterStory.id, 1, 'STORY'],
+      [earlierStory.id, 2, 'STORY'],
+      [event.id, 3, 'EVENT'],
+    ]);
+
+    const eventMovedIntoStory = await move(event.id, {
+      parentId: earlierStory.id,
+      position: 0,
+    }).expect(200);
+    const eventMovedBody = eventMovedIntoStory.body as DocumentSummaryBody[];
+    expect(
+      eventMovedBody.find((document) => document.id === event.id),
+    ).toMatchObject({
+      parentId: earlierStory.id,
+      position: 0,
+      startDate: '2026-01-05',
+      endDate: '2026-01-06',
+    });
+    expect(childrenOf(eventMovedBody, plot.id).map((document) => document.position)).toEqual([
+      0, 1, 2,
+    ]);
+
+    const protectedMove = await move(description.id, {
+      parentId: environment.id,
+      position: 0,
+    }).expect(403);
+    expectError(protectedMove.body, 403, 'document_system_protected');
+
+    const missingParent = await move(noteA.id, {
+      parentId: 999999,
+      position: 0,
+    }).expect(404);
+    expectError(missingParent.body, 404, 'document_parent_not_found');
+
+    const otherOwner = await createUser();
+    const otherProject = await createProject(otherOwner.token, {
+      title: `Other moves ${randomUUID().slice(0, 4)}`,
+    });
+    const otherDescription = systemSection(
+      await listDocuments(otherOwner.token, otherProject.slug),
+      'PROJECT_DESCRIPTION',
+    );
+    const foreignParent = await move(noteA.id, {
+      parentId: otherDescription.id,
+      position: 0,
+    }).expect(404);
+    expectError(foreignParent.body, 404, 'document_parent_not_found');
+
+    const selfMove = await move(secondTimeline.id, {
+      parentId: secondTimeline.id,
+      position: 0,
+    }).expect(400);
+    expectError(selfMove.body, 400, 'document_move_invalid');
+
+    const descendantMove = await move(secondTimeline.id, {
+      parentId: planet.id,
+      position: 0,
+    }).expect(400);
+    expectError(descendantMove.body, 400, 'document_move_invalid');
+
+    const disallowedTarget = await move(planet.id, {
+      parentId: description.id,
+      position: 0,
+    }).expect(400);
+    expectError(disallowedTarget.body, 400, 'document_type_not_allowed');
+
+    const disallowedNoteParent = await move(plotNote.id, {
+      parentId: planetNote.id,
+      position: 0,
+    }).expect(400);
+    expectError(disallowedNoteParent.body, 400, 'document_type_not_allowed');
+
+    for (const body of [
+      { parentId: environment.id, position: -1 },
+      { parentId: environment.id },
+      { position: 0 },
+      { parentId: environment.id, position: 0, unknown: true },
+    ]) {
+      const invalid = await move(noteA.id, body).expect(400);
+      expectError(invalid.body, 400, 'validation_failed');
+    }
+
+    const readerMove = await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/documents/${noteA.id}/move`)
+      .set(auth(reader.token))
+      .send({ parentId: environment.id, position: 0 })
+      .expect(403);
+    expectError(readerMove.body, 403, 'edit_forbidden');
+
+    const finalDocuments = await listDocuments(owner.token, project.slug);
+    expect(childrenOf(finalDocuments, environment.id).map((document) => document.position)).toEqual([
+      0, 1, 2, 3, 4,
+    ]);
+  });
+
   it('enforces read and edit permissions on documents', async () => {
     const owner = await createUser();
     const reader = await createUser();
@@ -970,6 +1235,14 @@ describe('Documents (e2e)', () => {
       .send({ content: 'No' })
       .expect(403);
     expectError(publicEdit.body, 403, 'edit_forbidden');
+    const publicMove = await request(app.getHttpServer())
+      .patch(
+        `/api/projects/${publicProject.slug}/documents/${publicDocument.id}/move`,
+      )
+      .set(auth(outsider.token))
+      .send({ parentId: publicDescription.id, position: 0 })
+      .expect(403);
+    expectError(publicMove.body, 403, 'edit_forbidden');
   });
 
   it('uploads, serves, protects and deletes document images', async () => {

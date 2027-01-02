@@ -26,6 +26,12 @@ The rules apply to the Nuxt application under `project/frontend/app/` and its sh
 - Use semantic color tokens from `app/assets/css/main.css` (`bg-background`, `text-foreground`, `bg-primary`, `text-muted-foreground`, and others) instead of hardcoded colors.
 - Application screens use shared shadcn-vue primitives for the sidebar, menus, dialogs, forms, selects, tables and avatars. Form components integrate with `vee-validate` state and show localized validation messages.
 
+## Markdown content
+
+- Rendered Markdown uses the shared `MarkdownContent` component in `shared/ui/markdown` and the `renderMarkdown` helper in `shared/lib`.
+- Markdown rendering MUST NOT execute raw HTML or unsafe link protocols; external links MUST open in a new tab with `noopener noreferrer nofollow`.
+- Markdown elements MUST use semantic theme tokens, compact typography spacing and borders without shadows. Assistant chat replies are rendered as Markdown, while user messages stay plain text.
+
 ## Layout
 
 - Only the landing page has a header.

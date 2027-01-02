@@ -70,7 +70,13 @@ describe('shared/api client', () => {
             401
           )
         }
-        return jsonResponse({ id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null })
+        return jsonResponse({
+          id: 1,
+          email: 'user@gmail.com',
+          nickname: 'user',
+          role: 'USER',
+          avatarUrl: null
+        })
       }
       if (url === `${BASE_URL}/auth/refresh`) {
         return jsonResponse({ accessToken: 'access-2', refreshToken: 'refresh-2' })
@@ -84,7 +90,13 @@ describe('shared/api client', () => {
 
     const result = await api.request('/auth/me')
 
-    expect(result).toEqual({ id: 1, email: 'user@gmail.com', nickname: 'user', role: 'USER', avatarUrl: null })
+    expect(result).toEqual({
+      id: 1,
+      email: 'user@gmail.com',
+      nickname: 'user',
+      role: 'USER',
+      avatarUrl: null
+    })
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(getSession()).toEqual({
       ...SESSION,
@@ -244,5 +256,100 @@ describe('shared/api client', () => {
       status: 0,
       code: 'network_error'
     })
+  })
+})
+
+describe('shared/api NDJSON streaming', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    clearSession()
+  })
+
+  it('streams NDJSON events across chunk boundaries with bearer auth', async () => {
+    setSession(SESSION)
+    const encoder = new TextEncoder()
+    const chunks = [
+      encoder.encode('{"type":"chat_updated","n":1}\n{"type":"assistant_delta"'),
+      encoder.encode(',"delta":"Привет"}\n'),
+      encoder.encode('\r\n{"type":"assistant_message","n":2}\n')
+    ]
+    let index = 0
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          const chunk = chunks[index]
+          index += 1
+          if (!chunk) {
+            controller.close()
+            return
+          }
+          controller.enqueue(chunk)
+        }
+      })
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'application/x-ndjson' }
+      })
+    })
+    const api = createApiClient({
+      baseUrl: BASE_URL,
+      fetchFn: fetchMock as unknown as typeof fetch
+    })
+    const events: unknown[] = []
+
+    await api.streamNdjson(
+      '/projects/p/ai/chats/1/messages',
+      { method: 'POST', body: { content: 'Привет' } },
+      (event) => {
+        events.push(event)
+      }
+    )
+
+    expect(events).toEqual([
+      { type: 'chat_updated', n: 1 },
+      { type: 'assistant_delta', delta: 'Привет' },
+      { type: 'assistant_message', n: 2 }
+    ])
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const headers = init.headers as Headers
+    expect(headers.get('Authorization')).toBe('Bearer access-1')
+    expect(headers.get('Content-Type')).toBe('application/json')
+    expect(init.body).toBe(JSON.stringify({ content: 'Привет' }))
+  })
+
+  it('reports invalid stream events as stream errors and preserves abort errors', async () => {
+    setSession(SESSION)
+    const invalidApi = createApiClient({
+      baseUrl: BASE_URL,
+      fetchFn: vi.fn(
+        async () => new Response('not-json\n', { status: 200 })
+      ) as unknown as typeof fetch
+    })
+    await expect(
+      invalidApi.streamNdjson('/stream', { method: 'POST' }, () => {})
+    ).rejects.toMatchObject({
+      status: 0,
+      code: 'stream_error'
+    })
+
+    const controller = new AbortController()
+    const abortApi = createApiClient({
+      baseUrl: BASE_URL,
+      fetchFn: vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('Aborted', 'AbortError'))
+            })
+          })
+      ) as unknown as typeof fetch
+    })
+    const pending = abortApi.streamNdjson(
+      '/stream',
+      { method: 'POST', signal: controller.signal },
+      () => {}
+    )
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   })
 })

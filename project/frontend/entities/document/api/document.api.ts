@@ -5,6 +5,7 @@ import type {
   DocumentDetail,
   DocumentImageInfo,
   DocumentSummary,
+  MoveDocumentInput,
   UpdateDocumentInput
 } from '../model/types'
 
@@ -42,6 +43,18 @@ export function updateDocument(
   input: UpdateDocumentInput
 ): Promise<DocumentDetail> {
   return api.request<DocumentDetail>(`${projectPath(slug)}/documents/${documentId}`, {
+    method: 'PATCH',
+    body: input
+  })
+}
+
+export function moveDocument(
+  api: ApiClient,
+  slug: string,
+  documentId: number,
+  input: MoveDocumentInput
+): Promise<DocumentSummary[]> {
+  return api.request<DocumentSummary[]>(`${projectPath(slug)}/documents/${documentId}/move`, {
     method: 'PATCH',
     body: input
   })

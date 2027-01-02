@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   allowedTargetTypes,
   createDocumentImageProxy,
+  registerDocumentDraftFlushHandler,
   getDocument,
   getDocumentDisplayTitle,
   getPlotChronologicalDocuments,
@@ -61,9 +62,7 @@ export function useDocumentPage() {
     document.value ? allowedTargetTypes(document.value, store.documents) : []
   )
 
-  const plotChronologicalDocuments = computed(() =>
-    getPlotChronologicalDocuments(store.documents)
-  )
+  const plotChronologicalDocuments = computed(() => getPlotChronologicalDocuments(store.documents))
   const plotIndex = computed(() => {
     const current = document.value
     if (!current) {
@@ -420,12 +419,26 @@ export function useDocumentPage() {
     { immediate: true }
   )
 
+  watch(
+    () => store.documentReload,
+    (request) => {
+      if (request && document.value && request.documentId === document.value.id) {
+        void loadDocument()
+      }
+    }
+  )
+
+  let unregisterFlushHandler: (() => void) | null = null
+
   onMounted(() => {
     window.addEventListener('keydown', onKeydown)
+    unregisterFlushHandler = registerDocumentDraftFlushHandler(flushCurrent)
   })
 
   onBeforeUnmount(() => {
     window.removeEventListener('keydown', onKeydown)
+    unregisterFlushHandler?.()
+    unregisterFlushHandler = null
     imageProxy.dispose()
     void flushCurrent().finally(() => {
       documentGeneration += 1

@@ -9,5 +9,6 @@ import { DocumentsService } from './documents.service.js';
   imports: [ProjectsModule],
   controllers: [DocumentsController, DocumentImagesController],
   providers: [DocumentsRepository, DocumentsService],
+  exports: [DocumentsService],
 })
 export class DocumentsModule {}

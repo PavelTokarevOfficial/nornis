@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type InjectionKey } from 'vue'
 import {
   allowedChildTypes,
   buildDocumentTree,
@@ -6,14 +6,31 @@ import {
   findDocumentAncestorIds,
   getDocumentDisplayTitle,
   isDatedDocumentType,
+  isDocumentTypeAllowedAsChild,
   isSystemDocument,
   useDocumentTreeStore,
   type CreateDocumentInput,
   type DocumentPropertiesValues,
-  type DocumentSummary
+  type DocumentSummary,
+  type MoveDocumentInput
 } from '~~/entities/document'
 import type { ProjectDetail } from '~~/entities/project'
 import { ApiError, useApi } from '~~/shared/api'
+
+export type DocumentDropPlacement = 'before' | 'after' | 'inside'
+
+export interface DocumentTreeDragController {
+  canDrag: (document: DocumentSummary) => boolean
+  isDragging: (documentId: number) => boolean
+  indicatorFor: (documentId: number) => DocumentDropPlacement | null
+  onDragStart: (event: DragEvent, document: DocumentSummary) => void
+  onDragOver: (event: DragEvent, target: DocumentSummary) => void
+  onDrop: (event: DragEvent, target: DocumentSummary) => void
+  onDragEnd: () => void
+}
+
+export const documentTreeDragKey: InjectionKey<DocumentTreeDragController> =
+  Symbol('document-tree-drag')
 
 export function useDocumentTree(project: () => ProjectDetail) {
   const { t } = useI18n()
@@ -66,6 +83,12 @@ export function useDocumentTree(project: () => ProjectDetail) {
   const deleteError = ref<string | null>(null)
   const deleteSubmitting = ref(false)
 
+  const draggedId = ref<number | null>(null)
+  const dropTarget = ref<{ documentId: number; placement: DocumentDropPlacement } | null>(null)
+  const moveError = ref<string | null>(null)
+  const moveSubmitting = ref(false)
+  let draggedSubtreeIds: Set<number> | null = null
+
   function describeError(cause: unknown, fallbackKey: string): string {
     if (cause instanceof ApiError) {
       if (cause.code === 'network_error') {
@@ -82,6 +105,9 @@ export function useDocumentTree(project: () => ProjectDetail) {
       }
       if (cause.code === 'document_dates_invalid') {
         return t('documents.errors.datesInvalid')
+      }
+      if (cause.code === 'document_move_invalid') {
+        return t('documents.errors.moveInvalid')
       }
     }
     return t(fallbackKey)
@@ -211,6 +237,211 @@ export function useDocumentTree(project: () => ProjectDetail) {
     }
   }
 
+  function compareSiblingPositions(left: DocumentSummary, right: DocumentSummary): number {
+    return left.position - right.position || left.id - right.id
+  }
+
+  function siblingsByPosition(parentId: number, excludeId: number): DocumentSummary[] {
+    return store.documents
+      .filter((document) => document.parentId === parentId && document.id !== excludeId)
+      .sort(compareSiblingPositions)
+  }
+
+  function isInsidePlotSubtree(documentId: number | null): boolean {
+    if (documentId === null) {
+      return false
+    }
+    const byId = new Map(store.documents.map((document) => [document.id, document]))
+    let current = byId.get(documentId)
+    const seen = new Set<number>()
+    while (current && !seen.has(current.id)) {
+      if (current.systemKey === 'PLOT') {
+        return true
+      }
+      seen.add(current.id)
+      if (current.parentId === null) {
+        return false
+      }
+      current = byId.get(current.parentId)
+    }
+    return false
+  }
+
+  function canDropInside(
+    dragged: DocumentSummary,
+    target: DocumentSummary,
+    subtreeIds: Set<number>
+  ): boolean {
+    if (target.id === dragged.id || subtreeIds.has(target.id)) {
+      return false
+    }
+    return isDocumentTypeAllowedAsChild(target, dragged.type)
+  }
+
+  function canDropAsSibling(
+    dragged: DocumentSummary,
+    target: DocumentSummary,
+    subtreeIds: Set<number>
+  ): boolean {
+    if (target.parentId === null || target.id === dragged.id || subtreeIds.has(target.id)) {
+      return false
+    }
+    const parent = store.findSummary(target.parentId)
+    if (!parent || !isDocumentTypeAllowedAsChild(parent, dragged.type)) {
+      return false
+    }
+    if (
+      isInsidePlotSubtree(target.parentId) &&
+      (isDatedDocumentType(dragged.type) || isDatedDocumentType(target.type))
+    ) {
+      return false
+    }
+    return true
+  }
+
+  function resolveDropPlacement(
+    event: DragEvent,
+    target: DocumentSummary
+  ): DocumentDropPlacement | null {
+    if (draggedId.value === null || moveSubmitting.value) {
+      return null
+    }
+    const dragged = store.findSummary(draggedId.value)
+    const subtreeIds = draggedSubtreeIds
+    if (!dragged || !subtreeIds) {
+      return null
+    }
+    const inside = canDropInside(dragged, target, subtreeIds)
+    const sibling = canDropAsSibling(dragged, target, subtreeIds)
+    if (!inside && !sibling) {
+      return null
+    }
+    const row = event.currentTarget
+    let ratio = 0.5
+    if (row instanceof HTMLElement) {
+      const rect = row.getBoundingClientRect()
+      if (rect.height > 0) {
+        ratio = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
+      }
+    }
+    if (inside && sibling) {
+      if (ratio < 0.3) {
+        return 'before'
+      }
+      if (ratio > 0.7) {
+        return 'after'
+      }
+      return 'inside'
+    }
+    if (inside) {
+      return 'inside'
+    }
+    return ratio < 0.5 ? 'before' : 'after'
+  }
+
+  function resolveMove(
+    dragged: DocumentSummary,
+    target: DocumentSummary,
+    placement: DocumentDropPlacement
+  ): MoveDocumentInput | null {
+    if (placement === 'inside') {
+      return {
+        parentId: target.id,
+        position: siblingsByPosition(target.id, dragged.id).length
+      }
+    }
+    if (target.parentId === null) {
+      return null
+    }
+    const siblings = siblingsByPosition(target.parentId, dragged.id)
+    const targetIndex = siblings.findIndex((document) => document.id === target.id)
+    if (targetIndex === -1) {
+      return null
+    }
+    return {
+      parentId: target.parentId,
+      position: placement === 'before' ? targetIndex : targetIndex + 1
+    }
+  }
+
+  async function submitMove(document: DocumentSummary, input: MoveDocumentInput): Promise<void> {
+    moveError.value = null
+    moveSubmitting.value = true
+    try {
+      await store.move(api, slug.value, document.id, input)
+    } catch (cause) {
+      moveError.value = describeError(cause, 'documents.errors.move')
+    } finally {
+      moveSubmitting.value = false
+    }
+  }
+
+  function clearDragState(): void {
+    draggedId.value = null
+    dropTarget.value = null
+    draggedSubtreeIds = null
+  }
+
+  const drag: DocumentTreeDragController = {
+    canDrag(document) {
+      return canEdit.value && !isSystemDocument(document) && !moveSubmitting.value
+    },
+    isDragging(documentId) {
+      return draggedId.value === documentId
+    },
+    indicatorFor(documentId) {
+      return dropTarget.value?.documentId === documentId ? dropTarget.value.placement : null
+    },
+    onDragStart(event, document) {
+      if (!canEdit.value || isSystemDocument(document) || moveSubmitting.value) {
+        event.preventDefault()
+        return
+      }
+      draggedId.value = document.id
+      dropTarget.value = null
+      moveError.value = null
+      draggedSubtreeIds = new Set(collectDocumentSubtreeIds(store.documents, document.id))
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('text/plain', String(document.id))
+      }
+    },
+    onDragOver(event, target) {
+      const placement = resolveDropPlacement(event, target)
+      if (!placement) {
+        dropTarget.value = null
+        return
+      }
+      event.preventDefault()
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = 'move'
+      }
+      if (dropTarget.value?.documentId !== target.id || dropTarget.value.placement !== placement) {
+        dropTarget.value = { documentId: target.id, placement }
+      }
+    },
+    onDrop(event, target) {
+      if (draggedId.value === null) {
+        return
+      }
+      const placement = resolveDropPlacement(event, target)
+      const dragged = store.findSummary(draggedId.value)
+      clearDragState()
+      if (!placement || !dragged) {
+        return
+      }
+      event.preventDefault()
+      const input = resolveMove(dragged, target, placement)
+      if (!input) {
+        return
+      }
+      void submitMove(dragged, input)
+    },
+    onDragEnd() {
+      clearDragState()
+    }
+  }
+
   watch(
     slug,
     () => {
@@ -275,6 +506,8 @@ export function useDocumentTree(project: () => ProjectDetail) {
     deleteError,
     deleteSubmitting,
     openDelete,
-    submitDelete
+    submitDelete,
+    drag,
+    moveError
   }
 }

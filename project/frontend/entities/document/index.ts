@@ -4,6 +4,7 @@ export {
   fetchDocumentImage,
   getDocument,
   listDocuments,
+  moveDocument,
   updateDocument,
   uploadDocumentImage
 } from './api/document.api'
@@ -16,6 +17,7 @@ export type {
   DocumentSystemKey,
   DocumentTreeNode,
   DocumentType,
+  MoveDocumentInput,
   UpdateDocumentInput
 } from './model/types'
 export {
@@ -59,4 +61,8 @@ export {
 } from './model/schema'
 export { createDocumentImageProxy, type DocumentImageProxy } from './model/imageProxy'
 export { useDocumentTreeStore } from './model/documentTreeStore'
+export {
+  flushActiveDocumentDraft,
+  registerDocumentDraftFlushHandler
+} from './model/documentDraftRegistry'
 export { default as DocumentPropertiesDialog } from './ui/DocumentPropertiesDialog.vue'

@@ -93,6 +93,72 @@ export class DocumentsRepository {
     return this.documents.where({ id }).updateFirst(data);
   }
 
+  async move(
+    projectId: number,
+    documentId: number,
+    parentId: number,
+    position: number,
+  ): Promise<void> {
+    await this.prisma.client.transaction(async (tx) => {
+      const documents = tx.orm.public.Document;
+      const rows = await documents
+        .where({ projectId })
+        .select('id', 'parentId', 'position')
+        .all();
+      const moved = rows.find((row) => row.id === documentId);
+      if (!moved) {
+        return;
+      }
+      const oldParentId = moved.parentId;
+      const sortSiblings = (
+        parent: number | null,
+      ): Array<{ id: number; parentId: number | null; position: number }> =>
+        rows
+          .filter((row) => row.parentId === parent && row.id !== documentId)
+          .sort(
+            (left, right) =>
+              left.position - right.position || left.id - right.id,
+          );
+      const oldSiblings = sortSiblings(oldParentId);
+      const targetSiblings =
+        oldParentId === parentId ? oldSiblings : sortSiblings(parentId);
+      const targetIndex = Math.max(
+        0,
+        Math.min(position, targetSiblings.length),
+      );
+      const reorderedTarget = [...targetSiblings];
+      reorderedTarget.splice(targetIndex, 0, {
+        id: moved.id,
+        parentId,
+        position: targetIndex,
+      });
+
+      if (oldParentId !== parentId) {
+        for (const [index, row] of oldSiblings.entries()) {
+          if (row.position !== index) {
+            await documents
+              .where({ id: row.id })
+              .updateFirst({ position: index });
+          }
+        }
+      }
+
+      for (const [index, row] of reorderedTarget.entries()) {
+        if (row.id === documentId) {
+          await documents
+            .where({ id: row.id })
+            .updateFirst({ parentId, position: index });
+          continue;
+        }
+        if (row.position !== index) {
+          await documents
+            .where({ id: row.id })
+            .updateFirst({ position: index });
+        }
+      }
+    });
+  }
+
   async delete(id: number) {
     return this.documents.where({ id }).deleteFirst();
   }
