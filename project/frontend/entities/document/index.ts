@@ -37,10 +37,7 @@ export {
 } from './model/tree'
 export {
   DOCUMENT_DATE_PATTERN,
-  allowedChildTypes,
-  allowedTargetTypes,
   isDatedDocumentType,
-  isDocumentTypeAllowedAsChild,
   isValidDateOnly,
   type DatedDocumentType
 } from './model/hierarchy'

@@ -31,6 +31,7 @@ const KNOWN_TOOL_ERRORS = new Set([
   'document_not_found',
   'document_parent_not_found',
   'document_parent_required',
+  'document_parent_invalid',
   'document_system_protected',
   'document_type_not_allowed',
   'document_dates_invalid',
@@ -42,8 +43,11 @@ function parseDocumentId(value: unknown): number | null {
   if (typeof value !== 'string' || value.trim().length === 0) {
     return null
   }
+  if (!/^-?\d+$/.test(value.trim())) {
+    return null
+  }
   const parsed = Number(value)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+  return Number.isInteger(parsed) && parsed !== 0 ? parsed : null
 }
 
 function sortChats(chats: AiChatSummary[]): AiChatSummary[] {

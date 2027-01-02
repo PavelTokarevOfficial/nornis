@@ -10,7 +10,7 @@ Authors need to turn a short natural-language idea into a complete set of projec
 
 The feature applies to backend `ai` module with its `AiProvider` abstraction, ProxyAPI adapter, prompts, tool orchestration and `DocumentsService` delegation; Prisma enum `AiMessageRole` and models `AiModel`, `AiChat` and `AiMessage`; idempotent model seeding in `src/prisma/seed-models.ts`; environment variables `PROXYAPI_BASE_URL`, `PROXYAPI_API_KEY` and `AI_MODEL`; frontend `widgets/project-shell` API, model and UI for the AI panel including the model selector, `shared/api` NDJSON streaming, `shared/ui/markdown` and `shared/lib` Markdown rendering, entity document draft flush and tree reload integration, `ProjectPageLayout` mounting and localized Russian and English strings.
 
-Document rules, hierarchy, dates and system-section protection are defined in [Project documents](../documents/documents). Character and story entities are not implemented as separate models; characters and plots are represented by project documents. Chat sharing, chat renaming in the UI, AI image uploads, provider selection or model management UI, token and usage limits are out of scope.
+Document rules, mandatory dates, virtual built-in section storage and system-section protection are defined in [Project documents](../documents/documents). Character and story entities are not implemented as separate models; characters and plots are represented by project documents. Chat sharing, chat renaming in the UI, AI image uploads, provider selection or model management UI, token and usage limits are out of scope.
 
 ## Requirements
 
@@ -22,13 +22,13 @@ Document rules, hierarchy, dates and system-section protection are defined in [P
 - Creating a chat without `modelId` MUST attach the model matching the configured default key when it exists. Creating or updating a chat with an unknown `modelId` MUST return `404 ai_model_not_found`; invalid model ids MUST return `400 validation_failed`.
 - The idempotent seeder MUST create missing model rows and skip existing rows with the same unique `key` without modifying them. It MUST seed the current model «DeepSeek V4.1 Flash 1214» (`deepseek/deepseek-v4.1-flash-1214`) and the cheaper model «DeepSeek V4 Flash» (`deepseek/deepseek-v4-flash`).
 - Users MUST be able to open and close the panel, view their chats in a list, create chats, open a chat, return from a chat to the list, send messages and delete their own chats with explicit confirmation. Deleting a chat MUST delete its messages and MUST NOT touch project documents.
-- The panel MUST show the currently open document context. The frontend MUST send the active document id as `currentDocumentId` with each message, including when no document is open as `null`.
+- The panel MUST show the currently open document context. The frontend MUST send the active document or built-in virtual section id as `currentDocumentId` with each message, including when no document is open as `null`.
 - Pending document edits MUST be flushed before sending a message so that the assistant edits saved content.
 - A chat MUST have an empty title on creation unless a title is supplied. The title MUST be derived from the first user message: trimmed, whitespace collapsed, at most 120 characters with `…` when truncated.
 - The backend MUST own provider credentials, system prompts and orchestration. The frontend MUST NOT call ProxyAPI directly.
 - The AI provider MUST be ProxyAPI over the OpenAI-compatible `POST {PROXYAPI_BASE_URL}/chat/completions` streaming endpoint. The default base URL MUST be `https://api.proxyapi.ru/v1`. The `model` field sent to ProxyAPI MUST be the `key` of the `AiModel` selected for the chat. If the chat has no selected model or its model row is missing, the backend MUST fall back to the `AiModel` row whose `key` matches `AI_MODEL` (default `deepseek/deepseek-v4.1-flash-1214`). If no matching model row exists, sending MUST return `503 ai_model_not_configured`.
 - When `PROXYAPI_API_KEY` is empty or missing, the backend MUST start normally, chat CRUD MUST work and sending a message MUST return `503 ai_not_configured`.
-- The assistant MUST have tools `list_documents`, `get_document`, `create_document`, `update_document` and `delete_document`. Every document operation MUST delegate to `DocumentsService` and follow the same project access, hierarchy, date and system-section rules as user editing.
+- The assistant MUST have tools `list_documents`, `get_document`, `create_document`, `update_document` and `delete_document`. Every document operation MUST delegate to `DocumentsService` and follow the same project access, date and system-section rules as user editing.
 - `delete_document` MUST execute immediately when requested by the assistant and appear as a visible tool step. The system prompt MUST instruct the assistant to delete only on explicit user request.
 - A single high-level world or story prompt MUST be completable in one turn using multiple tool calls and rounds. The system prompt MUST instruct the assistant to create the needed world documents under `ENVIRONMENT`, plot documents under `PLOT`, fill them with substantive Markdown, create stories with mandatory dates and reply concisely in the user's language.
 - Message exchange MUST stream as newline-delimited JSON (`application/x-ndjson`). The stream MUST deliver user messages, title updates, assistant reasoning deltas, assistant text deltas, tool step starts and completions, the persisted assistant message and errors.
@@ -194,13 +194,13 @@ flowchart LR
 ### Document tools
 
 - `list_documents` accepts an empty object and returns all project document summaries to the model. Its persisted result contains the document count.
-- `get_document` requires `documentId`, returns the full document with content to the model and stores `documentId` and `title` in the step result.
-- `create_document` requires `parentId` and `title`; `type` defaults to `NOTE`, and optional `icon`, Markdown `content`, `startDate` and `endDate` are accepted. `SECTION` is not an allowed tool type. The service creates the document through `DocumentsService`, then saves `content` when provided. The persisted result contains `documentId` and `title`.
-- `update_document` requires `documentId` and accepts partial `title`, `content`, `type`, `icon`, `startDate` and `endDate`. Built-in sections accept content-only updates. The persisted result contains `documentId` and `title`.
-- `delete_document` requires `documentId`, loads the document to capture its title, then deletes it immediately through `DocumentsService`. The persisted result contains `documentId` and `title`.
+- `get_document` requires `documentId` accepting a positive document id or a built-in section virtual id (`-1` `PROJECT_DESCRIPTION`, `-2` `ENVIRONMENT`, `-3` `PLOT`), returns the full document or virtual section with content to the model and stores `documentId` and `title` in the step result.
+- `create_document` requires `title` and exactly one target: positive `parentId` of an existing document or `sectionKey` (`PROJECT_DESCRIPTION`, `ENVIRONMENT`, `PLOT`) for a top-level document in a built-in section; `type` defaults to `NOTE` and any selectable non-`SECTION` type is allowed under any document or section, with Markdown `content`, `startDate` and `endDate`. The service creates the document through `DocumentsService`, then saves `content` when provided. The persisted result contains `documentId` and `title`.
+- `update_document` requires `documentId` (positive document id or negative built-in section id) and accepts partial `title`, `content`, `type`, `startDate` and `endDate`. Built-in sections accept content-only updates. The persisted result contains `documentId` and `title`.
+- `delete_document` requires a nonzero `documentId` (positive document id or built-in section virtual id), loads the document to capture its title, then deletes it immediately through `DocumentsService`; built-in section deletion returns `document_system_protected`. The persisted result contains `documentId` and `title`.
 - Tool arguments are validated with strict Zod schemas. Unknown arguments, invalid ids, missing titles and invalid dates produce a tool error step with `validation_failed`. An unknown tool name produces `unknown_tool`.
-- Document errors from `DocumentsService` become tool error steps with their API codes, including `document_not_found`, `document_parent_not_found`, `document_parent_required`, `document_system_protected`, `document_type_not_allowed`, `document_dates_invalid`, `edit_forbidden` and `validation_failed`. Unexpected failures become `internal_error`.
-- Each tool start and completion emits a step with id, name, status, summarized input and result or error. Summarized input includes `documentId`, `parentId`, `title`, `type`, `startDate` and `endDate` when present. Step text and content are not persisted in the step input.
+- Document errors from `DocumentsService` become tool error steps with their API codes, including `document_not_found`, `document_parent_not_found`, `document_parent_required`, `document_parent_invalid`, `document_system_protected`, `document_type_not_allowed`, `document_dates_invalid`, `edit_forbidden` and `validation_failed`. Unexpected failures become `internal_error`.
+- Each tool start and completion emits a step with id, name, status, summarized input and result or error. Summarized input includes `documentId`, `parentId`, `sectionKey`, `title`, `type`, `startDate` and `endDate` when present. Step text and content are not persisted in the step input.
 - Tool errors are returned to the model as JSON tool messages so it can correct arguments and retry within the same response.
 
 ### Streaming protocol
@@ -288,8 +288,9 @@ Tool failures are recorded on the assistant message step and returned to the mod
 | `document_not_found` | Target document does not exist in the project |
 | `document_parent_not_found` | Parent document does not exist in the project |
 | `document_parent_required` | Create call has no valid parent |
+| `document_parent_invalid` | Create call provides both `parentId` and `sectionKey` |
 | `document_system_protected` | Tool attempted metadata or deletion change on a built-in section |
-| `document_type_not_allowed` | Type is invalid for the parent or existing children, or `SECTION` was requested |
+| `document_type_not_allowed` | `SECTION` was requested or a built-in section was targeted for deletion |
 | `document_dates_invalid` | Story or event dates are missing, invalid or inverted, or dates were supplied for another type |
 | `edit_forbidden` | Requester lost edit access during the operation |
 | `internal_error` | Unexpected backend error during tool execution |
@@ -375,7 +376,7 @@ Tool failures are recorded on the assistant message step and returned to the mod
   "id": "call_1",
   "name": "create_document",
   "status": "done",
-  "input": { "parentId": 4, "title": "Пустынный мир", "type": "PLANET" },
+  "input": { "sectionKey": "ENVIRONMENT", "title": "Пустынный мир", "type": "PLANET" },
   "result": { "documentId": 20, "title": "Пустынный мир" }
 }
 ```
@@ -385,8 +386,8 @@ Tool failures are recorded on the assistant message step and returned to the mod
 ### Request validation
 
 - Create chat: `title` is optional, trimmed and at most 120 characters; `modelId` is optional positive integer. Update chat: `modelId` is a required positive integer. Unknown fields are rejected.
-- Send message: `content` is required, trimmed, non-empty and at most 20,000 characters; `currentDocumentId` is optional integer at least `1` or `null`; unknown fields are rejected.
-- Tool schemas are strict; document titles in create calls are trimmed, non-empty and at most 200 characters; content is at most 1,000,000 characters; dates match `YYYY-MM-DD`; icons are trimmed and at most 32 characters.
+- Send message: `content` is required, trimmed, non-empty and at most 20,000 characters; `currentDocumentId` is optional signed integer accepting a positive document id or built-in section virtual id (`-1`, `-2`, `-3`), or `null`; unknown fields are rejected.
+- Tool schemas are strict; `create_document` requires exactly one of positive `parentId` or `sectionKey`; document ids accept non-zero signed integers; document titles in create calls are trimmed, non-empty and at most 200 characters; content is at most 1,000,000 characters; dates match `YYYY-MM-DD`.
 
 ### Environment configuration
 
@@ -405,7 +406,7 @@ Tool failures are recorded on the assistant message step and returned to the mod
 - Prompts stream NDJSON events in the documented order, including separate reasoning deltas, and persist user and assistant messages with reasoning and tool steps.
 - Assistant reasoning is shown in an auto-opened collapsible block while streaming and collapsed by default for completed messages; tool steps render as trace lines with status icons and non-underlined document links.
 - Assistant replies and streamed assistant text render Markdown headings, emphasis, lists, code, blockquotes, tables and safe links without executing raw HTML; user messages remain plain text.
-- Tool calls execute document operations through `DocumentsService`, enforce hierarchy, dates and system-section protection, and appear as localized tool steps in the UI.
+- Tool calls execute document operations through `DocumentsService`, enforce required dates and system-section protection, allow any selectable non-`SECTION` type under any document or built-in section, and appear as localized tool steps in the UI.
 - A world-and-story prompt can create and fill multiple documents in one turn, including a dated story under `PLOT`, within the 40-round tool limit.
 - The current document is sent with messages and pending editor edits are flushed before sending; updated active documents reload and deleted active documents navigate to the project page.
 - The open AI panel sits beside the page content without covering it and animates its width while the page content column adjusts; narrow screens use the full panel width and reduced-motion users get no width transition.

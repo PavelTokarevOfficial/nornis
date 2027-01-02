@@ -1,6 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  allowedTargetTypes,
   createDocumentImageProxy,
   registerDocumentDraftFlushHandler,
   getDocument,
@@ -29,8 +28,11 @@ function parseDocumentId(value: unknown): number | null {
   if (typeof value !== 'string' || value.trim().length === 0) {
     return null
   }
+  if (!/^-?\d+$/.test(value)) {
+    return null
+  }
   const parsed = Number(value)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+  return Number.isInteger(parsed) && parsed !== 0 ? parsed : null
 }
 
 export function useDocumentPage() {
@@ -56,10 +58,6 @@ export function useDocumentPage() {
 
   const displayTitle = computed(() =>
     document.value ? getDocumentDisplayTitle(document.value, t) : null
-  )
-
-  const allowedPropertiesTypes = computed(() =>
-    document.value ? allowedTargetTypes(document.value, store.documents) : []
   )
 
   const plotChronologicalDocuments = computed(() => getPlotChronologicalDocuments(store.documents))
@@ -375,8 +373,7 @@ export function useDocumentPage() {
     try {
       const input: UpdateDocumentInput = {
         title: values.title,
-        type: values.type,
-        icon: values.icon.length > 0 ? values.icon : null
+        type: values.type
       }
       if (isDatedDocumentType(values.type)) {
         input.startDate = values.startDate ?? ''
@@ -388,7 +385,6 @@ export function useDocumentPage() {
           ...document.value,
           title: updated.title,
           type: updated.type,
-          icon: updated.icon,
           startDate: updated.startDate,
           endDate: updated.endDate,
           updatedAt: updated.updatedAt
@@ -459,7 +455,6 @@ export function useDocumentPage() {
     documentId,
     document,
     displayTitle,
-    allowedPropertiesTypes,
     showPlotNavigation,
     previousDocument,
     nextDocument,

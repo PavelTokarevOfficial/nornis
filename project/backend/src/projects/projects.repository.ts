@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { and, or } from '@prisma/orm-postgres/orm-client';
-import { DOCUMENT_SYSTEM_SECTIONS } from '../documents/document.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   ProjectPermission,
@@ -100,22 +99,7 @@ export class ProjectsRepository {
     coverImageKey?: string;
     coverImageMime?: string;
   }) {
-    return this.prisma.client.transaction(async (tx) => {
-      const project = await tx.orm.public.Project.create(data);
-      for (const section of DOCUMENT_SYSTEM_SECTIONS) {
-        await tx.orm.public.Document.create({
-          projectId: project.id,
-          parentId: null,
-          position: section.position,
-          type: 'SECTION',
-          systemKey: section.key,
-          icon: null,
-          title: section.title,
-          content: '',
-        });
-      }
-      return project;
-    });
+    return this.projects.create(data);
   }
 
   async update(

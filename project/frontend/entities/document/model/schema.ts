@@ -23,7 +23,6 @@ export function documentPropertiesSchema(t: Translate) {
     .object({
       title: documentTitleSchema(t),
       type: z.enum(documentTypeValues),
-      icon: z.string().trim().max(32, t('documents.validation.iconTooLong')),
       startDate: z.string().optional(),
       endDate: z.string().optional()
     })

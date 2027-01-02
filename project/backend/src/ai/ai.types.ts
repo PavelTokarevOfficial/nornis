@@ -12,6 +12,7 @@ export type AiToolName =
 export interface AiToolStepInput {
   documentId?: number;
   parentId?: number;
+  sectionKey?: string;
   title?: string;
   type?: string;
   startDate?: string;

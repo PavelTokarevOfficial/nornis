@@ -6,6 +6,7 @@ import {
   IsString,
   MaxLength,
   Min,
+  NotEquals,
 } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }): unknown =>
@@ -39,6 +40,6 @@ export class SendAiMessageDto {
 
   @IsOptional()
   @IsInt()
-  @Min(1)
+  @NotEquals(0)
   currentDocumentId?: number | null;
 }

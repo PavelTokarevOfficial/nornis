@@ -2,7 +2,6 @@
 import { ChevronRight, MoreHorizontal, Pencil, Plus, Trash2 } from '@lucide/vue'
 import { computed, inject } from 'vue'
 import {
-  allowedChildTypes,
   getDocumentDisplayTitle,
   getDocumentIcon,
   isSystemDocument,
@@ -43,7 +42,6 @@ const hasChildren = computed(() => props.node.children.length > 0)
 const icon = computed(() => getDocumentIcon(props.node.document))
 const title = computed(() => getDocumentDisplayTitle(props.node.document, t))
 const isSystem = computed(() => isSystemDocument(props.node.document))
-const canCreateChild = computed(() => allowedChildTypes(props.node.document).length > 0)
 
 const injectedDrag = inject(documentTreeDragKey)
 if (!injectedDrag) {
@@ -114,7 +112,7 @@ function onDragEnd(): void {
         :aria-current="isActive ? 'page' : undefined"
         draggable="false"
       >
-        <span v-if="!isSystem" aria-hidden="true">{{ icon }}</span>
+        <component :is="icon" v-if="!isSystem" class="size-4 shrink-0" aria-hidden="true" />
         <span class="truncate">{{ title }}</span>
       </NuxtLink>
 
@@ -140,8 +138,8 @@ function onDragEnd(): void {
             <MoreHorizontal class="size-4" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-48">
-          <DropdownMenuItem v-if="canCreateChild" @select="emit('createChild', node.document.id)">
+        <DropdownMenuContent align="end" class="w-max min-w-48 whitespace-nowrap">
+          <DropdownMenuItem @select="emit('createChild', node.document.id)">
             <Plus />
             {{ t('documents.tree.createChild') }}
           </DropdownMenuItem>

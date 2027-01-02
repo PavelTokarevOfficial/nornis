@@ -267,7 +267,7 @@
     "properties": {
       "open": "Свойства документа",
       "title": "Свойства документа",
-      "description": "Название, тип, иконка и даты документа.",
+      "description": "Название, тип и даты документа.",
       "submit": "Сохранить",
       "submitting": "Сохранение…"
     },
@@ -275,16 +275,12 @@
       "title": "Название",
       "titlePlaceholder": "Название документа",
       "type": "Тип",
-      "icon": "Иконка",
-      "iconPlaceholder": "По умолчанию: {icon}",
-      "iconHelp": "Необязательно. Эмодзи или короткий символ.",
       "startDate": "Дата начала",
       "endDate": "Дата окончания"
     },
     "validation": {
       "titleRequired": "Введите название.",
       "titleTooLong": "Название не длиннее 200 символов.",
-      "iconTooLong": "Иконка не длиннее 32 символов.",
       "startDateRequired": "Укажите дату начала.",
       "endDateRequired": "Укажите дату окончания.",
       "dateInvalid": "Дата должна быть в формате ГГГГ-ММ-ДД.",
@@ -504,6 +500,7 @@
       "document_not_found": "Документ не найден.",
       "document_parent_not_found": "Родительский документ не найден.",
       "document_parent_required": "Нужен родительский раздел.",
+      "document_parent_invalid": "Укажите либо родительский документ, либо встроенный раздел, но не оба.",
       "document_system_protected": "Встроенные разделы нельзя изменить таким образом.",
       "document_type_not_allowed": "Этот тип документа здесь недопустим.",
       "document_dates_invalid": "Проверьте даты документа.",

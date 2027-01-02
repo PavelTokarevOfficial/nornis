@@ -19,10 +19,10 @@ export interface DocumentSummary {
   id: number
   projectId: number
   parentId: number | null
+  sectionKey: DocumentSystemKey | null
   position: number
   type: DocumentType
   systemKey: DocumentSystemKey | null
-  icon: string | null
   title: string
   startDate: string | null
   endDate: string | null
@@ -44,9 +44,9 @@ export interface DocumentImageInfo {
 
 export interface CreateDocumentInput {
   title: string
-  parentId: number
+  parentId?: number
+  sectionKey?: DocumentSystemKey
   type?: DocumentSelectableType
-  icon?: string | null
   startDate?: string
   endDate?: string
 }
@@ -55,13 +55,13 @@ export interface UpdateDocumentInput {
   title?: string
   content?: string
   type?: DocumentSelectableType
-  icon?: string | null
   startDate?: string
   endDate?: string
 }
 
 export interface MoveDocumentInput {
-  parentId: number
+  parentId?: number
+  sectionKey?: DocumentSystemKey
   position: number
 }
 

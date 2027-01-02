@@ -267,7 +267,7 @@
     "properties": {
       "open": "Document properties",
       "title": "Document properties",
-      "description": "Document title, type, icon and dates.",
+      "description": "Document title, type and dates.",
       "submit": "Save",
       "submitting": "Saving…"
     },
@@ -275,16 +275,12 @@
       "title": "Title",
       "titlePlaceholder": "Document title",
       "type": "Type",
-      "icon": "Icon",
-      "iconPlaceholder": "Default: {icon}",
-      "iconHelp": "Optional. An emoji or a short symbol.",
       "startDate": "Start date",
       "endDate": "End date"
     },
     "validation": {
       "titleRequired": "Enter a title.",
       "titleTooLong": "The title must be at most 200 characters.",
-      "iconTooLong": "The icon must be at most 32 characters.",
       "startDateRequired": "Enter a start date.",
       "endDateRequired": "Enter an end date.",
       "dateInvalid": "The date must use YYYY-MM-DD format.",
@@ -504,6 +500,7 @@
       "document_not_found": "Document not found.",
       "document_parent_not_found": "Parent document not found.",
       "document_parent_required": "A parent section is required.",
+      "document_parent_invalid": "Provide either a parent document or a built-in section, not both.",
       "document_system_protected": "Built-in sections cannot be modified this way.",
       "document_type_not_allowed": "This document type is not allowed here.",
       "document_dates_invalid": "Check the document dates.",

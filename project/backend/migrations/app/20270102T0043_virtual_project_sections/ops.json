@@ -1,0 +1,748 @@
+[
+  {
+    "id": "table.ProjectSection",
+    "label": "Create table \"ProjectSection\"",
+    "summary": "Creates table \"ProjectSection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ProjectSection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ProjectSection\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ProjectSection\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ProjectSection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ProjectSection\"",
+        "sql": "CREATE TABLE \"public\".\"ProjectSection\" (\n  \"content\" text DEFAULT '' NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" SERIAL NOT NULL,\n  \"key\" text NOT NULL,\n  \"projectId\" int4 NOT NULL,\n  \"updatedAt\" timestamptz(3) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"ProjectSection_key_check_d6aab579\" CHECK (\"key\" IN ('PROJECT_DESCRIPTION', 'ENVIRONMENT', 'PLOT'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ProjectSection\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ProjectSection\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ProjectSection\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.Document.sectionKey",
+    "label": "Add column \"sectionKey\" to \"Document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "sectionKey",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"sectionKey\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "sectionKey"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"sectionKey\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"sectionKey\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" ADD COLUMN \"sectionKey\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"sectionKey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "sectionKey"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"sectionKey\" on \"Document\""
+        }
+      },
+      {
+        "description": "verify column \"sectionKey\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "sectionKey",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.DocumentImage.sectionId",
+    "label": "Add column \"sectionId\" to \"DocumentImage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "sectionId",
+        "table": "DocumentImage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"sectionId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DocumentImage",
+          "sectionId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"sectionId\" on \"DocumentImage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"sectionId\"",
+        "sql": "ALTER TABLE \"public\".\"DocumentImage\" ADD COLUMN \"sectionId\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"sectionId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DocumentImage",
+          "sectionId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"sectionId\" on \"DocumentImage\""
+        }
+      },
+      {
+        "description": "verify column \"sectionId\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "DocumentImage",
+          "sectionId",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.dropNotNull.DocumentImage.documentId",
+    "label": "Drop NOT NULL on \"DocumentImage\".\"documentId\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "documentId",
+        "table": "DocumentImage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"documentId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DocumentImage",
+          "documentId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"documentId\" on \"DocumentImage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop NOT NULL on \"documentId\"",
+        "sql": "ALTER TABLE \"public\".\"DocumentImage\" ALTER COLUMN \"documentId\" DROP NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"documentId\" is nullable",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "DocumentImage",
+          "documentId",
+          "YES"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.migrate-document-system-sections",
+    "label": "Data transform: migrate-document-system-sections",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check migrate-document-system-sections has work to do",
+        "sql": "SELECT EXISTS (\n    SELECT 1 AS pending\n    FROM \"Document\"\n    WHERE \"type\" = 'SECTION'\n       OR (\"parentId\" IS NULL AND \"type\" <> 'SECTION' AND \"sectionKey\" IS NULL)\n    LIMIT 1\n  ) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run migrate-document-system-sections",
+        "sql": "\n    DELETE FROM \"Document\"\n    WHERE \"type\" = 'SECTION'\n  ",
+        "params": []
+      },
+      {
+        "description": "Run migrate-document-system-sections",
+        "sql": "\n    UPDATE \"Document\"\n    SET \"sectionKey\" = 'PROJECT_DESCRIPTION'\n    WHERE \"parentId\" IS NULL\n      AND \"type\" <> 'SECTION'\n      AND \"sectionKey\" IS NULL\n  ",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify migrate-document-system-sections resolved all violations",
+        "sql": "SELECT NOT EXISTS (\n    SELECT 1 AS pending\n    FROM \"Document\"\n    WHERE \"type\" = 'SECTION'\n       OR (\"parentId\" IS NULL AND \"type\" <> 'SECTION' AND \"sectionKey\" IS NULL)\n    LIMIT 1\n  ) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.Document.Document_projectId_systemKey_key",
+    "label": "Drop constraint \"Document_projectId_systemKey_key\" on \"Document\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Document_projectId_systemKey_key",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Document_projectId_systemKey_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_projectId_systemKey_key",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Document_projectId_systemKey_key\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"Document_projectId_systemKey_key\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" DROP CONSTRAINT \"Document_projectId_systemKey_key\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Document_projectId_systemKey_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_projectId_systemKey_key",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Document_projectId_systemKey_key\" on \"Document\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.Document.Document_systemKey_check_1914d236",
+    "label": "Drop check constraint \"Document_systemKey_check_1914d236\" on \"Document\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Document_systemKey_check_1914d236",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Document_systemKey_check_1914d236\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_systemKey_check_1914d236",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"Document_systemKey_check_1914d236\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"Document_systemKey_check_1914d236\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" DROP CONSTRAINT \"Document_systemKey_check_1914d236\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Document_systemKey_check_1914d236\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_systemKey_check_1914d236",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Document_systemKey_check_1914d236\" on \"Document\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.Document.systemKey",
+    "label": "Drop column \"systemKey\" from \"Document\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "systemKey",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"systemKey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "systemKey"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"systemKey\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"systemKey\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" DROP COLUMN \"systemKey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"systemKey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Document",
+          "systemKey"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"systemKey\" on \"Document\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.Document.Document_sectionKey_check_9f0152ed",
+    "label": "Add check constraint \"Document_sectionKey_check_9f0152ed\" on \"Document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "Document_sectionKey_check_9f0152ed",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Document_sectionKey_check_9f0152ed\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Document_sectionKey_check_9f0152ed",
+          "public",
+          "\"public\".\"Document\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Document_sectionKey_check_9f0152ed\" on \"Document\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"Document_sectionKey_check_9f0152ed\"",
+        "sql": "ALTER TABLE \"public\".\"Document\" ADD CONSTRAINT \"Document_sectionKey_check_9f0152ed\" CHECK (\"sectionKey\" IN ('PROJECT_DESCRIPTION', 'ENVIRONMENT', 'PLOT'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"Document_sectionKey_check_9f0152ed\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "Document_sectionKey_check_9f0152ed",
+          "public",
+          "\"public\".\"Document\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.ProjectSection.ProjectSection_projectId_key_key",
+    "label": "Add unique constraint on \"ProjectSection\" (projectId, key)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "ProjectSection_projectId_key_key",
+        "table": "ProjectSection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ProjectSection_projectId_key_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ProjectSection_projectId_key_key",
+          "public",
+          "\"public\".\"ProjectSection\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ProjectSection_projectId_key_key\" on \"ProjectSection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"ProjectSection_projectId_key_key\"",
+        "sql": "ALTER TABLE \"public\".\"ProjectSection\" ADD CONSTRAINT \"ProjectSection_projectId_key_key\" UNIQUE (\"projectId\", \"key\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"ProjectSection_projectId_key_key\" exists on (projectId, key)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "ProjectSection_projectId_key_key",
+          "public",
+          "\"public\".\"ProjectSection\"",
+          "u",
+          "[\"projectId\",\"key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Document.Document_projectId_sectionKey_idx_5edeae5a",
+    "label": "Create index \"Document_projectId_sectionKey_idx_5edeae5a\" on \"Document\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Document_projectId_sectionKey_idx_5edeae5a",
+        "table": "Document"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Document_projectId_sectionKey_idx_5edeae5a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Document_projectId_sectionKey_idx_5edeae5a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Document_projectId_sectionKey_idx_5edeae5a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Document_projectId_sectionKey_idx_5edeae5a\"",
+        "sql": "CREATE INDEX \"Document_projectId_sectionKey_idx_5edeae5a\" ON \"public\".\"Document\" (\"projectId\", \"sectionKey\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Document_projectId_sectionKey_idx_5edeae5a\" exists on \"Document\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Document_projectId_sectionKey_idx_5edeae5a\"",
+          "i",
+          "I",
+          "\"public\".\"Document\"",
+          "btree",
+          "[\"projectId\",\"sectionKey\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.DocumentImage.DocumentImage_sectionId_idx_5d1ea56b",
+    "label": "Create index \"DocumentImage_sectionId_idx_5d1ea56b\" on \"DocumentImage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DocumentImage_sectionId_idx_5d1ea56b",
+        "table": "DocumentImage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DocumentImage_sectionId_idx_5d1ea56b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentImage_sectionId_idx_5d1ea56b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DocumentImage_sectionId_idx_5d1ea56b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"DocumentImage_sectionId_idx_5d1ea56b\"",
+        "sql": "CREATE INDEX \"DocumentImage_sectionId_idx_5d1ea56b\" ON \"public\".\"DocumentImage\" (\"sectionId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DocumentImage_sectionId_idx_5d1ea56b\" exists on \"DocumentImage\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentImage_sectionId_idx_5d1ea56b\"",
+          "i",
+          "I",
+          "\"public\".\"DocumentImage\"",
+          "btree",
+          "[\"sectionId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ProjectSection.ProjectSection_projectId_idx_a96e4d92",
+    "label": "Create index \"ProjectSection_projectId_idx_a96e4d92\" on \"ProjectSection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ProjectSection_projectId_idx_a96e4d92",
+        "table": "ProjectSection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ProjectSection_projectId_idx_a96e4d92\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ProjectSection_projectId_idx_a96e4d92\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ProjectSection_projectId_idx_a96e4d92\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ProjectSection_projectId_idx_a96e4d92\"",
+        "sql": "CREATE INDEX \"ProjectSection_projectId_idx_a96e4d92\" ON \"public\".\"ProjectSection\" (\"projectId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ProjectSection_projectId_idx_a96e4d92\" exists on \"ProjectSection\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ProjectSection_projectId_idx_a96e4d92\"",
+          "i",
+          "I",
+          "\"public\".\"ProjectSection\"",
+          "btree",
+          "[\"projectId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ProjectSection.ProjectSection_projectId_fkey",
+    "label": "Add foreign key \"ProjectSection_projectId_fkey\" on \"ProjectSection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ProjectSection_projectId_fkey",
+        "table": "ProjectSection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ProjectSection_projectId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ProjectSection_projectId_fkey",
+          "public",
+          "\"public\".\"ProjectSection\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ProjectSection_projectId_fkey\" on \"ProjectSection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ProjectSection_projectId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ProjectSection\"\nADD CONSTRAINT \"ProjectSection_projectId_fkey\"\nFOREIGN KEY (\"projectId\")\nREFERENCES \"public\".\"Project\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ProjectSection_projectId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ProjectSection_projectId_fkey",
+          "public",
+          "\"public\".\"ProjectSection\"",
+          "f",
+          "[\"projectId\"]",
+          "\"public\".\"Project\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.DocumentImage.DocumentImage_sectionId_fkey",
+    "label": "Add foreign key \"DocumentImage_sectionId_fkey\" on \"DocumentImage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "DocumentImage_sectionId_fkey",
+        "table": "DocumentImage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"DocumentImage_sectionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "DocumentImage_sectionId_fkey",
+          "public",
+          "\"public\".\"DocumentImage\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"DocumentImage_sectionId_fkey\" on \"DocumentImage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"DocumentImage_sectionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"DocumentImage\"\nADD CONSTRAINT \"DocumentImage_sectionId_fkey\"\nFOREIGN KEY (\"sectionId\")\nREFERENCES \"public\".\"ProjectSection\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"DocumentImage_sectionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "DocumentImage_sectionId_fkey",
+          "public",
+          "\"public\".\"DocumentImage\"",
+          "f",
+          "[\"sectionId\"]",
+          "\"public\".\"ProjectSection\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

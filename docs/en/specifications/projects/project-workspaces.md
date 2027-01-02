@@ -32,7 +32,7 @@ Project documents are described in [Project documents](../documents/documents). 
 - Settings and members pages MUST be owner-only on both frontend and backend.
 - A private project the user cannot access MUST return `project_not_found`; the frontend MUST show a localized not-found state with a link back to projects.
 - Creation MUST validate the required trimmed title of at most 120 characters, optional trimmed description of at most 2000 characters, visibility and optional cover.
-- Creating a project MUST atomically provision its three built-in root document sections as described in [Project documents](../documents/documents).
+- Every project MUST expose three virtual built-in root document sections as described in [Project documents](../documents/documents). Project creation MUST NOT insert section documents; built-in section storage rows are created lazily.
 - Project settings MUST allow editing title, description, visibility and slug, and replacing the cover.
 - Project and member forms MUST use `zod` schemas with `vee-validate` and `@vee-validate/zod`, integrated with shadcn-vue `Form` components. All labels, validation and server errors MUST be localized in Russian and English.
 - The slug MUST be generated from the title on creation and MUST remain unchanged when the title is edited later.
@@ -51,7 +51,7 @@ Project documents are described in [Project documents](../documents/documents). 
 3. Hover or focus a member avatar on a card to see the user's nickname; hover or focus `+N` to see hidden nicknames.
 4. Select "Create project".
 5. Fill in title, optional description, visibility (default `PUBLIC`) and optional cover.
-6. Submit the form. The dialog validates fields, sends `multipart/form-data` with optional `cover`; the created project includes its three built-in root document sections and the browser navigates to it.
+6. Submit the form. The dialog validates fields, sends `multipart/form-data` with optional `cover`; the created project exposes its three virtual built-in root document sections and the browser navigates to it.
 7. On validation or API failure, the dialog shows localized errors and preserves the form.
 
 ### Project settings
@@ -121,7 +121,7 @@ flowchart TD
 ### Access control
 
 - Project access checks run on the backend for list, detail, cover and membership endpoints.
-- Project creation inserts the project and its three built-in root document sections (`PROJECT_DESCRIPTION`, `ENVIRONMENT`, `PLOT`) in one database transaction; see [Project documents](../documents/documents).
+- Project creation inserts only the project row; the three virtual built-in root document sections (`PROJECT_DESCRIPTION`, `ENVIRONMENT`, `PLOT`) are resolved by the documents module without stored document rows, and their `ProjectSection` rows are created lazily when content or images exist; see [Project documents](../documents/documents).
 - The accessible list contains all `PUBLIC` projects plus `PRIVATE` projects where the user is the owner or a member. Projects are ordered by `updatedAt` descending.
 - For `PRIVATE` projects without access, all endpoints return `project_not_found` to avoid revealing existence.
 - For accessible projects, non-owners can read detail and cover but receive `owner_only` for settings and member management.

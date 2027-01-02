@@ -1,10 +1,8 @@
-import type { DocumentSystemKey, DocumentType } from './document.types.js';
-
 export const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export type DatedDocumentType = 'STORY' | 'EVENT';
 
-export function isDatedDocumentType(type: DocumentType): type is DatedDocumentType {
+export function isDatedDocumentType(type: string): type is DatedDocumentType {
   return type === 'STORY' || type === 'EVENT';
 }
 
@@ -41,54 +39,4 @@ export function isValidDateOnly(value: string): boolean {
   ];
   const maxDay = daysInMonth[month - 1];
   return maxDay !== undefined && day >= 1 && day <= maxDay;
-}
-
-export function allowedChildTypes(parent: {
-  type: DocumentType;
-  systemKey: DocumentSystemKey | null;
-}): DocumentType[] {
-  if (parent.systemKey === 'PROJECT_DESCRIPTION') {
-    return ['NOTE'];
-  }
-  if (parent.systemKey === 'ENVIRONMENT') {
-    return ['TIMELINE', 'NOTE'];
-  }
-  if (parent.systemKey === 'PLOT') {
-    return ['STORY', 'EVENT', 'NOTE'];
-  }
-
-  switch (parent.type) {
-    case 'NOTE':
-    case 'SECTION':
-      return [];
-    case 'STORY':
-      return ['EVENT', 'NOTE'];
-    case 'EVENT':
-      return ['NOTE'];
-    case 'TIMELINE':
-      return [
-        'PLANET',
-        'LOCATION',
-        'RACE',
-        'FACTION',
-        'CHARACTER',
-        'ITEM',
-        'NOTE',
-      ];
-    case 'PLANET':
-    case 'LOCATION':
-    case 'RACE':
-    case 'FACTION':
-      return ['CHARACTER', 'ITEM', 'NOTE'];
-    case 'CHARACTER':
-    case 'ITEM':
-      return ['NOTE'];
-  }
-}
-
-export function isDocumentTypeAllowedAsChild(
-  parent: { type: DocumentType; systemKey: DocumentSystemKey | null },
-  type: DocumentType,
-): boolean {
-  return allowedChildTypes(parent).includes(type);
 }

@@ -11,15 +11,17 @@ import type { ProjectPermission } from '../projects/project.types.js';
 import { ProjectsRepository } from '../projects/projects.repository.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { PublicUser } from '../users/user.types.js';
-import type {
-  DocumentDetail,
-  DocumentImageInfo,
-  DocumentSummary,
-  DocumentSystemKey,
-  DocumentType,
+import {
+  DOCUMENT_SYSTEM_SECTIONS,
+  getDocumentSystemSectionByVirtualId,
+  type DocumentDetail,
+  type DocumentImageInfo,
+  type DocumentSummary,
+  type DocumentSystemKey,
+  type DocumentSystemSectionDefinition,
+  type DocumentType,
 } from './document.types.js';
 import {
-  isDocumentTypeAllowedAsChild,
   isDatedDocumentType,
   isValidDateOnly,
 } from './document-hierarchy.js';
@@ -28,7 +30,10 @@ import {
   type MoveDocumentDto,
   type UpdateDocumentDto,
 } from './dto/documents.dto.js';
-import { DocumentsRepository } from './documents.repository.js';
+import {
+  DocumentsRepository,
+  type DocumentParentTarget,
+} from './documents.repository.js';
 
 export const MAX_DOCUMENT_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -52,6 +57,8 @@ interface ProjectAccess {
     title: string;
     description: string;
     visibility: 'PUBLIC' | 'PRIVATE';
+    createdAt: Date;
+    updatedAt: Date;
     members: Array<{ userId: number; permission: ProjectPermission }>;
   };
   canEdit: boolean;
@@ -87,8 +94,15 @@ function editForbidden(): never {
 
 function documentParentRequired(): never {
   throw new BadRequestException({
-    message: 'A parent document is required',
+    message: 'A parent document or built-in section is required',
     errorCode: 'document_parent_required',
+  });
+}
+
+function documentParentInvalid(): never {
+  throw new BadRequestException({
+    message: 'Provide either parentId or sectionKey, not both',
+    errorCode: 'document_parent_invalid',
   });
 }
 
@@ -138,18 +152,10 @@ function documentDatesInvalid(message: string): never {
   });
 }
 
-function assertAllowedChildType(
-  parent: { type: DocumentType; systemKey: DocumentSystemKey | null },
-  type: DocumentType,
-): void {
+function assertSelectableType(type: DocumentType): void {
   if (type === 'SECTION') {
     documentTypeNotAllowed(
       'SECTION documents are reserved for built-in project sections',
-    );
-  }
-  if (!isDocumentTypeAllowedAsChild(parent, type)) {
-    documentTypeNotAllowed(
-      `Document type ${type} is not allowed inside this document`,
     );
   }
 }
@@ -206,10 +212,9 @@ function toSummary(document: {
   id: number;
   projectId: number;
   parentId: number | null;
+  sectionKey: DocumentSystemKey | null;
   position: number;
   type: DocumentType;
-  systemKey: DocumentSystemKey | null;
-  icon: string | null;
   title: string;
   startDate: string | null;
   endDate: string | null;
@@ -220,10 +225,10 @@ function toSummary(document: {
     id: document.id,
     projectId: document.projectId,
     parentId: document.parentId,
+    sectionKey: document.sectionKey,
     position: document.position,
     type: document.type,
-    systemKey: document.systemKey,
-    icon: document.icon,
+    systemKey: null,
     title: document.title,
     startDate: document.startDate,
     endDate: document.endDate,
@@ -236,10 +241,9 @@ function toDetail(document: {
   id: number;
   projectId: number;
   parentId: number | null;
+  sectionKey: DocumentSystemKey | null;
   position: number;
   type: DocumentType;
-  systemKey: DocumentSystemKey | null;
-  icon: string | null;
   title: string;
   content: string;
   startDate: string | null;
@@ -253,12 +257,37 @@ function toDetail(document: {
   };
 }
 
-function normalizeOptionalText(value: string | null | undefined): string | null {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+function toVirtualSummary(
+  section: DocumentSystemSectionDefinition,
+  project: ProjectAccess['project'],
+): DocumentSummary {
+  return {
+    id: section.virtualId,
+    projectId: project.id,
+    parentId: null,
+    sectionKey: null,
+    position: section.position,
+    type: 'SECTION',
+    systemKey: section.key,
+    title: section.title,
+    startDate: null,
+    endDate: null,
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt,
+  };
+}
+
+function toVirtualDetail(
+  section: DocumentSystemSectionDefinition,
+  project: ProjectAccess['project'],
+  row: { content: string; createdAt: Date; updatedAt: Date } | null,
+): DocumentDetail {
+  return {
+    ...toVirtualSummary(section, project),
+    createdAt: row?.createdAt ?? project.createdAt,
+    updatedAt: row?.updatedAt ?? project.updatedAt,
+    content: row?.content ?? '',
+  };
 }
 
 @Injectable()
@@ -289,7 +318,7 @@ export class DocumentsService {
   ): Promise<DocumentSummary[]> {
     const access = await this.resolveAccess(slug, user);
     const documents = await this.documents.listByProject(access.project.id);
-    return documents.map(toSummary);
+    return this.buildSummaryList(access.project, documents);
   }
 
   async createDocument(
@@ -299,18 +328,16 @@ export class DocumentsService {
   ): Promise<DocumentDetail> {
     const access = await this.resolveEditAccess(slug, user);
     const projectId = access.project.id;
-    const parentId = dto.parentId ?? null;
-    if (parentId === null) {
+
+    if (dto.parentId === undefined && dto.sectionKey === undefined) {
       documentParentRequired();
     }
-
-    const parent = await this.documents.findById(projectId, parentId);
-    if (!parent) {
-      documentParentNotFound();
+    if (dto.parentId !== undefined && dto.sectionKey !== undefined) {
+      documentParentInvalid();
     }
 
     const type = dto.type ?? 'NOTE';
-    assertAllowedChildType(parent, type);
+    assertSelectableType(type);
 
     let startDate: string | null = null;
     let endDate: string | null = null;
@@ -325,15 +352,25 @@ export class DocumentsService {
       assertNoDatesForType(type, dto.startDate, dto.endDate);
     }
 
+    let target: DocumentParentTarget;
+    if (dto.sectionKey !== undefined) {
+      target = { parentId: null, sectionKey: dto.sectionKey };
+    } else {
+      const parent = await this.documents.findById(projectId, dto.parentId!);
+      if (!parent) {
+        documentParentNotFound();
+      }
+      target = { parentId: parent.id, sectionKey: null };
+    }
+
     const position =
-      (await this.documents.findMaxPosition(projectId, parentId)) + 1;
+      (await this.documents.findMaxPosition(projectId, target)) + 1;
     const created = await this.documents.create({
       projectId,
-      parentId,
+      parentId: target.parentId,
+      sectionKey: target.sectionKey,
       position,
       type,
-      systemKey: null,
-      icon: normalizeOptionalText(dto.icon),
       title: dto.title,
       content: '',
       startDate,
@@ -349,6 +386,15 @@ export class DocumentsService {
     user: PublicUser,
   ): Promise<DocumentDetail> {
     const access = await this.resolveAccess(slug, user);
+    const virtualSection = getDocumentSystemSectionByVirtualId(documentId);
+    if (virtualSection) {
+      const row = await this.documents.findSection(
+        access.project.id,
+        virtualSection.key,
+      );
+      return toVirtualDetail(virtualSection, access.project, row);
+    }
+
     const document = await this.documents.findById(
       access.project.id,
       documentId,
@@ -366,6 +412,31 @@ export class DocumentsService {
     user: PublicUser,
   ): Promise<DocumentDetail> {
     const access = await this.resolveEditAccess(slug, user);
+    const virtualSection = getDocumentSystemSectionByVirtualId(documentId);
+    if (virtualSection) {
+      if (
+        dto.title !== undefined ||
+        dto.type !== undefined ||
+        dto.startDate !== undefined ||
+        dto.endDate !== undefined
+      ) {
+        systemDocumentProtected();
+      }
+      if (dto.content === undefined) {
+        const row = await this.documents.findSection(
+          access.project.id,
+          virtualSection.key,
+        );
+        return toVirtualDetail(virtualSection, access.project, row);
+      }
+      const saved = await this.documents.saveSectionContent(
+        access.project.id,
+        virtualSection.key,
+        dto.content,
+      );
+      return toVirtualDetail(virtualSection, access.project, saved);
+    }
+
     const document = await this.documents.findById(
       access.project.id,
       documentId,
@@ -374,22 +445,10 @@ export class DocumentsService {
       documentNotFound();
     }
 
-    if (
-      document.systemKey !== null &&
-      (dto.title !== undefined ||
-        dto.type !== undefined ||
-        dto.icon !== undefined ||
-        dto.startDate !== undefined ||
-        dto.endDate !== undefined)
-    ) {
-      systemDocumentProtected();
-    }
-
     const data: {
       title?: string;
       content?: string;
       type?: DocumentType;
-      icon?: string | null;
       startDate?: string | null;
       endDate?: string | null;
     } = {};
@@ -401,47 +460,11 @@ export class DocumentsService {
       data.content = dto.content;
     }
     if (dto.type !== undefined) {
+      assertSelectableType(dto.type);
       data.type = dto.type;
-    }
-    if (dto.icon !== undefined) {
-      data.icon = normalizeOptionalText(dto.icon);
     }
 
     const targetType = dto.type ?? document.type;
-    const typeChangeRequested =
-      dto.type !== undefined && dto.type !== document.type;
-
-    if (typeChangeRequested) {
-      if (document.parentId === null) {
-        documentTypeNotAllowed('Root documents cannot change type');
-      }
-      const tree = await this.documents.listByProject(
-        access.project.id,
-      );
-      const parent = tree.find((entry) => entry.id === document.parentId);
-      if (!parent) {
-        documentTypeNotAllowed(
-          'The document type is not allowed without a valid parent',
-        );
-      }
-      assertAllowedChildType(parent, targetType);
-      const children = tree.filter(
-        (entry) => entry.parentId === document.id,
-      );
-      for (const child of children) {
-        if (
-          !isDocumentTypeAllowedAsChild(
-            { type: targetType, systemKey: null },
-            child.type,
-          )
-        ) {
-          documentTypeNotAllowed(
-            `Document type ${targetType} cannot contain child type ${child.type}`,
-          );
-        }
-      }
-    }
-
     const datesRequested =
       dto.type !== undefined ||
       dto.startDate !== undefined ||
@@ -487,37 +510,46 @@ export class DocumentsService {
     user: PublicUser,
   ): Promise<DocumentSummary[]> {
     const access = await this.resolveEditAccess(slug, user);
+    if (getDocumentSystemSectionByVirtualId(documentId)) {
+      systemDocumentProtected();
+    }
     const projectId = access.project.id;
     const tree = await this.documents.listByProject(projectId);
     const document = tree.find((entry) => entry.id === documentId);
     if (!document) {
       documentNotFound();
     }
-    if (document.systemKey !== null) {
-      systemDocumentProtected();
+
+    if (dto.parentId === undefined && dto.sectionKey === undefined) {
+      documentParentRequired();
+    }
+    if (dto.parentId !== undefined && dto.sectionKey !== undefined) {
+      documentParentInvalid();
     }
 
-    const parent = tree.find((entry) => entry.id === dto.parentId);
-    if (!parent) {
-      documentParentNotFound();
-    }
-    if (
-      dto.parentId === document.id ||
-      isEmbeddedWithin(tree, dto.parentId, document.id)
-    ) {
-      documentMoveInvalid(
-        'A document cannot be moved into itself or its descendant',
-      );
-    }
-    if (!isDocumentTypeAllowedAsChild(parent, document.type)) {
-      documentTypeNotAllowed(
-        `Document type ${document.type} is not allowed inside this document`,
-      );
+    let target: DocumentParentTarget;
+    if (dto.sectionKey !== undefined) {
+      target = { parentId: null, sectionKey: dto.sectionKey };
+    } else {
+      const parentId = dto.parentId!;
+      const parent = tree.find((entry) => entry.id === parentId);
+      if (!parent) {
+        documentParentNotFound();
+      }
+      if (
+        parentId === document.id ||
+        isEmbeddedWithin(tree, parentId, document.id)
+      ) {
+        documentMoveInvalid(
+          'A document cannot be moved into itself or its descendant',
+        );
+      }
+      target = { parentId: parent.id, sectionKey: null };
     }
 
-    await this.documents.move(projectId, document.id, dto.parentId, dto.position);
+    await this.documents.move(projectId, document.id, target, dto.position);
     const updated = await this.documents.listByProject(projectId);
-    return updated.map(toSummary);
+    return this.buildSummaryList(access.project, updated);
   }
 
   async deleteDocument(
@@ -526,13 +558,13 @@ export class DocumentsService {
     user: PublicUser,
   ): Promise<void> {
     const access = await this.resolveEditAccess(slug, user);
+    if (getDocumentSystemSectionByVirtualId(documentId)) {
+      systemDocumentProtected();
+    }
     const projectId = access.project.id;
     const document = await this.documents.findById(projectId, documentId);
     if (!document) {
       documentNotFound();
-    }
-    if (document.systemKey !== null) {
-      systemDocumentProtected();
     }
 
     const identifiers = await this.documents.listTreeIdentifiers(projectId);
@@ -543,19 +575,24 @@ export class DocumentsService {
       childrenByParent.set(identifier.parentId, siblings);
     }
     const subtreeIds: number[] = [];
+    const visited = new Set<number>();
     const queue = [document.id];
     while (queue.length > 0) {
       const current = queue.shift();
       if (current === undefined) {
         break;
       }
+      if (visited.has(current)) {
+        continue;
+      }
+      visited.add(current);
       subtreeIds.push(current);
       queue.push(...(childrenByParent.get(current) ?? []));
     }
 
     const storageKeys =
       await this.documents.listStorageKeysByDocumentIds(subtreeIds);
-    await this.documents.delete(document.id);
+    await this.documents.deleteSubtree(projectId, subtreeIds);
     for (const key of storageKeys) {
       await this.deleteStorageObjectQuietly(key);
     }
@@ -569,9 +606,14 @@ export class DocumentsService {
   ): Promise<DocumentImageInfo> {
     const access = await this.resolveEditAccess(slug, user);
     const projectId = access.project.id;
-    const document = await this.documents.findById(projectId, documentId);
-    if (!document) {
-      documentNotFound();
+    const virtualSection = getDocumentSystemSectionByVirtualId(documentId);
+    let targetDocumentId: number | null = null;
+    if (!virtualSection) {
+      const document = await this.documents.findById(projectId, documentId);
+      if (!document) {
+        documentNotFound();
+      }
+      targetDocumentId = document.id;
     }
 
     if (!file || file.size === 0 || !DOCUMENT_IMAGE_EXTENSIONS[file.mimetype]) {
@@ -592,13 +634,22 @@ export class DocumentsService {
     await this.storage.uploadObject(storageKey, file.buffer, file.mimetype);
 
     try {
-      const created = await this.documents.createImage({
-        projectId,
-        documentId,
-        storageKey,
-        mimeType: file.mimetype,
-        size: file.size,
-      });
+      const created = virtualSection
+        ? await this.documents.createSectionImage({
+            projectId,
+            key: virtualSection.key,
+            storageKey,
+            mimeType: file.mimetype,
+            size: file.size,
+          })
+        : await this.documents.createImage({
+            projectId,
+            documentId: targetDocumentId,
+            sectionId: null,
+            storageKey,
+            mimeType: file.mimetype,
+            size: file.size,
+          });
       return {
         id: created.id,
         url: `/api/document-images/${created.id}`,
@@ -632,6 +683,30 @@ export class DocumentsService {
     }
 
     return { buffer, mimetype: image.mimeType };
+  }
+
+  private buildSummaryList(
+    project: ProjectAccess['project'],
+    documents: Array<{
+      id: number;
+      projectId: number;
+      parentId: number | null;
+      sectionKey: DocumentSystemKey | null;
+      position: number;
+      type: DocumentType;
+      title: string;
+      startDate: string | null;
+      endDate: string | null;
+      createdAt: Date;
+      updatedAt: Date;
+    }>,
+  ): DocumentSummary[] {
+    return [
+      ...DOCUMENT_SYSTEM_SECTIONS.map((section) =>
+        toVirtualSummary(section, project),
+      ),
+      ...documents.map(toSummary),
+    ];
   }
 
   private async resolveAccess(

@@ -68,9 +68,18 @@ const dateSchema = z
   .string()
   .regex(DATE_ONLY_PATTERN, 'Expected a YYYY-MM-DD date');
 
-const documentIdSchema = z.coerce.number().int().positive();
+const documentIdSchema = z.coerce
+  .number()
+  .int()
+  .refine((value) => value !== 0, 'Expected a document id');
 
-const iconSchema = z.string().trim().max(32).nullable().optional();
+const documentParentIdSchema = z.coerce.number().int().positive();
+
+const documentSectionKeySchema = z.enum([
+  'PROJECT_DESCRIPTION',
+  'ENVIRONMENT',
+  'PLOT',
+]);
 
 const contentSchema = z.string().max(1_000_000);
 
@@ -82,15 +91,24 @@ const getDocumentArgsSchema = z
 
 const createDocumentArgsSchema = z
   .object({
-    parentId: documentIdSchema,
+    parentId: documentParentIdSchema.optional(),
+    sectionKey: documentSectionKeySchema.optional(),
     title: z.string().trim().min(1).max(200),
     type: z.enum(AI_DOCUMENT_TYPES).optional(),
-    icon: iconSchema,
     content: contentSchema.optional(),
     startDate: dateSchema.optional(),
     endDate: dateSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if ((value.parentId === undefined) === (value.sectionKey === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['parentId'],
+        message: 'Provide either parentId or sectionKey, not both',
+      });
+    }
+  });
 
 const updateDocumentArgsSchema = z
   .object({
@@ -98,7 +116,6 @@ const updateDocumentArgsSchema = z
     title: z.string().trim().min(1).max(200).optional(),
     content: contentSchema.optional(),
     type: z.enum(AI_DOCUMENT_TYPES).optional(),
-    icon: iconSchema,
     startDate: dateSchema.optional(),
     endDate: dateSchema.optional(),
   })
@@ -127,14 +144,14 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
     function: {
       name: 'get_document',
       description:
-        'Read a single project document with its full Markdown content, metadata, dates and parent id.',
+        'Read a single project document or built-in section with its full Markdown content, metadata, dates and parent id.',
       parameters: {
         type: 'object',
         properties: {
           documentId: {
             type: 'integer',
-            minimum: 1,
-            description: 'The document id.',
+            description:
+              'The document id, or a built-in section id (PROJECT_DESCRIPTION=-1, ENVIRONMENT=-2, PLOT=-3).',
           },
         },
         required: ['documentId'],
@@ -147,7 +164,7 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
     function: {
       name: 'create_document',
       description:
-        'Create a document inside an existing parent document or built-in section. SECTION is reserved and cannot be created. STORY and EVENT require both startDate and endDate in YYYY-MM-DD format. Optionally provide initial Markdown content.',
+        'Create a document inside an existing parent document or built-in section. Provide either a positive parentId or a sectionKey. Any non-SECTION type is allowed under any parent. SECTION is reserved and cannot be created. STORY and EVENT require both startDate and endDate in YYYY-MM-DD format. Optionally provide initial Markdown content.',
       parameters: {
         type: 'object',
         properties: {
@@ -155,7 +172,13 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
             type: 'integer',
             minimum: 1,
             description:
-              'The id of the parent document or built-in section. Root creation is not allowed.',
+              'The id of an existing parent document. For a top-level document in a built-in section use sectionKey instead.',
+          },
+          sectionKey: {
+            type: 'string',
+            enum: ['PROJECT_DESCRIPTION', 'ENVIRONMENT', 'PLOT'],
+            description:
+              'Built-in top-level section for the new document. Provide either sectionKey or parentId, not both.',
           },
           title: {
             type: 'string',
@@ -164,13 +187,7 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
           type: {
             type: 'string',
             enum: [...AI_DOCUMENT_TYPES],
-            description:
-              'Document type allowed for the chosen parent. Defaults to NOTE.',
-          },
-          icon: {
-            type: 'string',
-            description:
-              'Optional emoji or short symbol (at most 32 characters).',
+            description: 'Document type. Defaults to NOTE.',
           },
           content: {
             type: 'string',
@@ -187,7 +204,7 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
               'Mandatory YYYY-MM-DD end date for STORY and EVENT only; must be greater than or equal to startDate.',
           },
         },
-        required: ['parentId', 'title', 'type'],
+        required: ['title'],
         additionalProperties: false,
       },
     },
@@ -197,14 +214,14 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
     function: {
       name: 'update_document',
       description:
-        'Update a document title, Markdown content, type, icon or dates. Built-in sections can only receive content updates. Changing to STORY or EVENT requires valid startDate and endDate.',
+        'Update a document title, Markdown content, type or dates. Built-in sections can only receive content updates. Any non-SECTION type is allowed. Changing to STORY or EVENT requires valid startDate and endDate.',
       parameters: {
         type: 'object',
         properties: {
           documentId: {
             type: 'integer',
-            minimum: 1,
-            description: 'The document id.',
+            description:
+              'The document id, or a built-in section id (PROJECT_DESCRIPTION=-1, ENVIRONMENT=-2, PLOT=-3) for content-only updates.',
           },
           title: {
             type: 'string',
@@ -217,12 +234,7 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
           type: {
             type: 'string',
             enum: [...AI_DOCUMENT_TYPES],
-            description: 'New document type allowed in the parent context.',
-          },
-          icon: {
-            type: 'string',
-            description:
-              'Optional emoji or short symbol; empty string resets to the default icon.',
+            description: 'New document type.',
           },
           startDate: {
             type: 'string',
@@ -245,13 +257,12 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
     function: {
       name: 'delete_document',
       description:
-        'Delete a non-system document together with its descendant documents and images. Executed immediately and irreversible; use only on explicit user request.',
+        'Delete a non-system document together with its descendant documents and images. Built-in sections cannot be deleted. Executed immediately and irreversible; use only on explicit user request.',
       parameters: {
         type: 'object',
         properties: {
           documentId: {
             type: 'integer',
-            minimum: 1,
             description: 'The document id.',
           },
         },
@@ -358,6 +369,9 @@ function summarizeInput(
   ) {
     input.parentId = record.parentId;
   }
+  if (name === 'create_document' && typeof record.sectionKey === 'string') {
+    input.sectionKey = record.sectionKey.slice(0, 32);
+  }
   if (typeof record.title === 'string') {
     input.title = record.title.slice(0, 200);
   }
@@ -389,6 +403,7 @@ function serializeDocumentSummary(document: DocumentSummary) {
     position: document.position,
     type: document.type,
     systemKey: document.systemKey,
+    sectionKey: document.sectionKey,
     title: document.title,
     startDate: document.startDate,
     endDate: document.endDate,
@@ -405,7 +420,7 @@ function serializeDocumentResult(
     position: document.position,
     type: document.type,
     systemKey: document.systemKey,
-    icon: document.icon,
+    sectionKey: document.sectionKey,
     title: document.title,
     startDate: document.startDate,
     endDate: document.endDate,
@@ -991,14 +1006,17 @@ export class AiService {
         const data = args.data;
         const type: DocumentType = data.type ?? 'NOTE';
         const dto: CreateDocumentDto = {
-          parentId: data.parentId,
+          ...(data.parentId !== undefined
+            ? { parentId: data.parentId }
+            : { sectionKey: data.sectionKey }),
           title: data.title,
           type,
-          ...(data.icon !== undefined ? { icon: data.icon } : {}),
           ...(data.startDate !== undefined
             ? { startDate: data.startDate }
             : {}),
-          ...(data.endDate !== undefined ? { endDate: data.endDate } : {}),
+          ...(data.endDate !== undefined
+            ? { endDate: data.endDate }
+            : {}),
         };
         let document = await this.documents.createDocument(
           prepared.slug,
@@ -1018,7 +1036,8 @@ export class AiService {
           name,
           {
             ...input,
-            parentId: data.parentId,
+            ...(data.parentId !== undefined ? { parentId: data.parentId } : {}),
+            ...(data.sectionKey !== undefined ? { sectionKey: data.sectionKey } : {}),
             title: document.title,
             type: document.type,
           },
@@ -1042,9 +1061,6 @@ export class AiService {
         }
         if (data.type !== undefined) {
           dto.type = data.type;
-        }
-        if (data.icon !== undefined) {
-          dto.icon = data.icon;
         }
         if (data.startDate !== undefined) {
           dto.startDate = data.startDate;

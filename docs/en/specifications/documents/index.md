@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This group describes project documents: the hierarchical document tree with drag-and-drop moving and reordering, document type hierarchy and icons, plot dates and chronological navigation, the Markdown editor, autosave, and project-scoped document images.
+This group describes project documents: the hierarchical document tree with virtual built-in root sections, drag-and-drop moving and reordering, document types and Lucide icons, plot dates and chronological navigation, the Markdown editor, autosave, and project-scoped document images.
 
 ## Scope
 
