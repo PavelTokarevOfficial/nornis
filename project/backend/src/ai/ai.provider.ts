@@ -47,10 +47,22 @@ export type AiProviderChunk =
     }
   | { type: 'finish'; reason: string | null };
 
+export interface AiImageGenerationRequest {
+  model: string;
+  prompt: string;
+  signal?: AbortSignal;
+}
+
+export interface AiGeneratedImage {
+  buffer: Buffer;
+  mimeType: string;
+}
+
 export interface AiProvider {
   streamChatCompletion(
     request: AiCompletionRequest,
   ): AsyncIterable<AiProviderChunk>;
+  generateImage(request: AiImageGenerationRequest): Promise<AiGeneratedImage>;
 }
 
 export class AiProviderError extends Error {

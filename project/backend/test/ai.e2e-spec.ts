@@ -5,9 +5,22 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { AI_PROVIDER, type AiCompletionRequest, type AiProvider, type AiProviderChunk, AiProviderError } from '../src/ai/ai.provider.js';
-import { DEFAULT_AI_MODEL, type AiStreamEvent } from '../src/ai/ai.types.js';
+import {
+  AI_PROVIDER,
+  AiProviderError,
+  type AiCompletionRequest,
+  type AiGeneratedImage,
+  type AiImageGenerationRequest,
+  type AiProvider,
+  type AiProviderChunk,
+} from '../src/ai/ai.provider.js';
+import {
+  DEFAULT_AI_IMAGE_MODEL,
+  DEFAULT_AI_MODEL,
+  type AiStreamEvent,
+} from '../src/ai/ai.types.js';
 import { configureApp } from '../src/app.setup.js';
+import { MAX_GENERATED_IMAGE_BYTES } from '../src/documents/documents.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SEED_MODELS, seedModels } from '../src/prisma/seed-models.js';
 import { StorageService } from '../src/storage/storage.service.js';
@@ -40,6 +53,7 @@ interface ChatSummaryBody {
   id: number;
   projectId: number;
   modelId: number | null;
+  imageModelId: number | null;
   title: string;
   createdAt: string;
   updatedAt: string;
@@ -49,6 +63,8 @@ interface AiModelBody {
   id: number;
   name: string;
   key: string;
+  type: 'TEXT' | 'IMAGE';
+  description: string;
   isDefault: boolean;
 }
 
@@ -61,7 +77,7 @@ interface ChatMessageBody {
   steps: Array<{
     id: string;
     name: string;
-    status: 'running' | 'done' | 'error';
+    status: 'running' | 'pending' | 'done' | 'error';
     input: Record<string, unknown>;
     result?: Record<string, unknown>;
     error?: { code: string; message: string };
@@ -69,24 +85,64 @@ interface ChatMessageBody {
   createdAt: string;
 }
 
+interface ImageGenerationBody {
+  id: number;
+  chatId: number;
+  messageId: number | null;
+  imageModelId: number | null;
+  stepId: string;
+  documentId: number;
+  prompt: string;
+  alt: string;
+  status: 'PENDING' | 'PROCESSING' | 'APPROVED' | 'REJECTED' | 'FAILED';
+  imageId: number | null;
+  errorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ImageGenerationActionBody {
+  generation: ImageGenerationBody;
+  message: ChatMessageBody | null;
+}
+
+const GENERATED_PNG = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+]);
+
 interface ChatDetailBody extends ChatSummaryBody {
   messages: ChatMessageBody[];
 }
 
 class InMemoryStorage {
-  async uploadObject(): Promise<void> {}
+  readonly objects = new Map<string, { body: Buffer; contentType: string }>();
 
-  async getObject(): Promise<Buffer | null> {
-    return null;
+  async uploadObject(
+    key: string,
+    body: Buffer,
+    contentType: string,
+  ): Promise<void> {
+    this.objects.set(key, { body: Buffer.from(body), contentType });
   }
 
-  async deleteObject(): Promise<void> {}
+  async getObject(key: string): Promise<Buffer | null> {
+    return this.objects.get(key)?.body ?? null;
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    this.objects.delete(key);
+  }
 }
 
 type ScriptStep = AiProviderChunk[] | Error;
 
 class FakeAiProvider implements AiProvider {
   readonly requests: AiCompletionRequest[] = [];
+  readonly imageRequests: AiImageGenerationRequest[] = [];
+  imageResponse: AiGeneratedImage | Error = {
+    buffer: GENERATED_PNG,
+    mimeType: 'image/png',
+  };
   private readonly scripts: ScriptStep[] = [];
 
   enqueue(...scripts: ScriptStep[]): void {
@@ -95,6 +151,18 @@ class FakeAiProvider implements AiProvider {
 
   reset(): void {
     this.scripts.length = 0;
+    this.imageRequests.length = 0;
+    this.imageResponse = { buffer: GENERATED_PNG, mimeType: 'image/png' };
+  }
+
+  async generateImage(
+    requestData: AiImageGenerationRequest,
+  ): Promise<AiGeneratedImage> {
+    this.imageRequests.push({ ...requestData });
+    if (this.imageResponse instanceof Error) {
+      throw this.imageResponse;
+    }
+    return this.imageResponse;
   }
 
   async *streamChatCompletion(
@@ -178,6 +246,7 @@ describe('AI chats (e2e)', () => {
   let prisma: PrismaService;
   let passwordHash: string;
   let provider: FakeAiProvider;
+  let storage: InMemoryStorage;
   const createdUserIds: number[] = [];
   const createdModelKeys: string[] = [];
 
@@ -347,6 +416,7 @@ describe('AI chats (e2e)', () => {
   beforeAll(async () => {
     passwordHash = await PASSWORD_HASHER.hash(PASSWORD);
     provider = new FakeAiProvider();
+    storage = new InMemoryStorage();
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -354,7 +424,7 @@ describe('AI chats (e2e)', () => {
       .overrideProvider(PasswordHasher)
       .useValue(PASSWORD_HASHER)
       .overrideProvider(StorageService)
-      .useValue(new InMemoryStorage())
+      .useValue(storage)
       .overrideProvider(AI_PROVIDER)
       .useValue(provider)
       .compile();
@@ -370,6 +440,7 @@ describe('AI chats (e2e)', () => {
   beforeEach(() => {
     provider.requests.length = 0;
     provider.reset();
+    storage.objects.clear();
   });
 
   afterAll(async () => {
@@ -408,12 +479,20 @@ describe('AI chats (e2e)', () => {
 
     const models = await listModels(owner.token, project.slug);
     const defaultModel = models.find((model) => model.key === DEFAULT_AI_MODEL);
+    const defaultImageModel = models.find(
+      (model) => model.key === DEFAULT_AI_IMAGE_MODEL,
+    );
     expect(defaultModel?.isDefault).toBe(true);
+    expect(defaultImageModel).toMatchObject({
+      type: 'IMAGE',
+      isDefault: true,
+    });
 
     const chat = await createChat(owner.token, project.slug);
     expect(chat).toMatchObject({
       projectId: project.id,
       modelId: defaultModel?.id,
+      imageModelId: defaultImageModel?.id,
       title: '',
     });
 
@@ -534,9 +613,7 @@ describe('AI chats (e2e)', () => {
       )
       .map((event) => event.delta)
       .join('');
-    expect(deltas).toBe(
-      'Работаю над миром. Готово: мир и история созданы.',
-    );
+    expect(deltas).toBe('Работаю над миром. Готово: мир и история созданы.');
     const reasoningDeltas = events
       .filter(
         (event): event is Extract<AiStreamEvent, { type: 'reasoning_delta' }> =>
@@ -586,6 +663,7 @@ describe('AI chats (e2e)', () => {
       'create_document',
       'update_document',
       'delete_document',
+      'generate_image',
     ]);
     const systemMessage = firstRequest?.messages[0];
     expect(systemMessage?.role).toBe('system');
@@ -611,8 +689,7 @@ describe('AI chats (e2e)', () => {
     const documentsAfter = await listDocuments(owner.token, project.slug);
     const world = documentsAfter.find(
       (document) =>
-        document.title === 'Пустынный мир' &&
-        document.type === 'TIMELINE',
+        document.title === 'Пустынный мир' && document.type === 'TIMELINE',
     );
     expect(world).toMatchObject({
       parentId: null,
@@ -634,15 +711,15 @@ describe('AI chats (e2e)', () => {
     if (!world || !story) {
       throw new Error('Expected AI-created documents');
     }
-    expect((await getDocument(owner.token, project.slug, world.id)).content).toBe(
-      '# Мир пустыни\n\nПланета песков.',
-    );
-    expect((await getDocument(owner.token, project.slug, story.id)).content).toBe(
-      '# История\n\nМальчик чинит спидеры.',
-    );
-    expect((await getDocument(owner.token, project.slug, note.id)).content).toBe(
-      'Новый текст заметки',
-    );
+    expect(
+      (await getDocument(owner.token, project.slug, world.id)).content,
+    ).toBe('# Мир пустыни\n\nПланета песков.');
+    expect(
+      (await getDocument(owner.token, project.slug, story.id)).content,
+    ).toBe('# История\n\nМальчик чинит спидеры.');
+    expect(
+      (await getDocument(owner.token, project.slug, note.id)).content,
+    ).toBe('Новый текст заметки');
 
     const detail = await request(app.getHttpServer())
       .get(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
@@ -773,9 +850,7 @@ describe('AI chats (e2e)', () => {
     );
     expect(toolResults).toHaveLength(4);
     expect(String(toolResults?.[0]?.content)).toContain('"deleted":true');
-    expect(String(toolResults?.[1]?.content)).toContain(
-      'document_not_found',
-    );
+    expect(String(toolResults?.[1]?.content)).toContain('document_not_found');
     expect(String(toolResults?.[2]?.content)).toContain(
       'document_system_protected',
     );
@@ -878,7 +953,9 @@ describe('AI chats (e2e)', () => {
       expectError(createForbidden.body, 403, 'edit_forbidden');
 
       const messageForbidden = await request(app.getHttpServer())
-        .post(`/api/projects/${project.slug}/ai/chats/${editorChat.id}/messages`)
+        .post(
+          `/api/projects/${project.slug}/ai/chats/${editorChat.id}/messages`,
+        )
         .set(auth(member.token))
         .send({ content: 'Привет' })
         .expect(403);
@@ -1090,15 +1167,17 @@ describe('AI chats (e2e)', () => {
     expect(errorEvent?.error).toMatchObject({
       code: 'ai_provider_unavailable',
     });
-    expect(failedEvents.some((event) => event.type === 'assistant_message')).toBe(
-      false,
-    );
+    expect(
+      failedEvents.some((event) => event.type === 'assistant_message'),
+    ).toBe(false);
     const afterFailure = await request(app.getHttpServer())
       .get(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
       .set(auth(owner.token))
       .expect(200);
     expect((afterFailure.body as ChatDetailBody).messages).toHaveLength(1);
-    expect((afterFailure.body as ChatDetailBody).messages[0]?.role).toBe('USER');
+    expect((afterFailure.body as ChatDetailBody).messages[0]?.role).toBe(
+      'USER',
+    );
 
     const initial = await listDocuments(owner.token, project.slug);
     const description = section(initial, 'PROJECT_DESCRIPTION');
@@ -1144,5 +1223,527 @@ describe('AI chats (e2e)', () => {
     });
     const documentsAfter = await listDocuments(owner.token, project.slug);
     expect(documentsAfter).toHaveLength(3);
+  });
+  it('exposes model types and stores separate text and image model selections', async () => {
+    const owner = await createUser();
+    const project = await createProject(owner.token, 'Модели изображений');
+
+    const models = await listModels(owner.token, project.slug);
+    const textModel = models.find((model) => model.key === DEFAULT_AI_MODEL);
+    const cheaperText = models.find(
+      (model) => model.key === 'deepseek/deepseek-v4-flash',
+    );
+    const imageTurbo = models.find(
+      (model) => model.key === 'qwen/qwen-image-2.1-turbo',
+    );
+    const imageThree = models.find(
+      (model) => model.key === 'qwen/qwen-image-3',
+    );
+    expect(textModel).toMatchObject({
+      type: 'TEXT',
+      isDefault: true,
+      description: expect.any(String),
+    });
+    expect(cheaperText).toMatchObject({ type: 'TEXT', isDefault: false });
+    expect(imageTurbo).toMatchObject({
+      type: 'IMAGE',
+      isDefault: true,
+      description: expect.stringContaining('600 ₽'),
+    });
+    expect(imageThree).toMatchObject({
+      type: 'IMAGE',
+      isDefault: false,
+      description: expect.stringContaining('968.42 ₽'),
+    });
+
+    const chat = await createChat(owner.token, project.slug, {
+      modelId: cheaperText!.id,
+      imageModelId: imageThree!.id,
+    });
+    expect(chat).toMatchObject({
+      modelId: cheaperText!.id,
+      imageModelId: imageThree!.id,
+    });
+
+    const patchedImage = await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
+      .set(auth(owner.token))
+      .send({ imageModelId: imageTurbo!.id })
+      .expect(200);
+    expect(patchedImage.body).toMatchObject({
+      id: chat.id,
+      modelId: cheaperText!.id,
+      imageModelId: imageTurbo!.id,
+    });
+
+    const patchedText = await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
+      .set(auth(owner.token))
+      .send({ modelId: textModel!.id })
+      .expect(200);
+    expect(patchedText.body).toMatchObject({
+      id: chat.id,
+      modelId: textModel!.id,
+      imageModelId: imageTurbo!.id,
+    });
+
+    const textAsImage = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/ai/chats`)
+      .set(auth(owner.token))
+      .send({ imageModelId: textModel!.id })
+      .expect(400);
+    expectError(textAsImage.body, 400, 'ai_model_type_mismatch');
+
+    const imageAsText = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/ai/chats`)
+      .set(auth(owner.token))
+      .send({ modelId: imageTurbo!.id })
+      .expect(400);
+    expectError(imageAsText.body, 400, 'ai_model_type_mismatch');
+
+    const missingImage = await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
+      .set(auth(owner.token))
+      .send({ imageModelId: 999999999 })
+      .expect(404);
+    expectError(missingImage.body, 404, 'ai_model_not_found');
+
+    const invalidImage = await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
+      .set(auth(owner.token))
+      .send({ imageModelId: 0 })
+      .expect(400);
+    expectError(invalidImage.body, 400, 'validation_failed');
+  });
+
+  it('requires explicit approval before generating an image and inserts it at the document start', async () => {
+    const owner = await createUser();
+    const project = await createProject(owner.token, 'Портрет героя');
+    const models = await listModels(owner.token, project.slug);
+    const imageThree = models.find(
+      (model) => model.key === 'qwen/qwen-image-3',
+    )!;
+    const initial = await listDocuments(owner.token, project.slug);
+    const environment = section(initial, 'ENVIRONMENT');
+    const created = await request(app.getHttpServer())
+      .post(`/api/projects/${project.slug}/documents`)
+      .set(auth(owner.token))
+      .send({
+        sectionKey: environment.systemKey,
+        title: 'Аэлита',
+        type: 'CHARACTER',
+      })
+      .expect(201);
+    const documentId = (created.body as DocumentDetailBody).id;
+    const originalContent =
+      '# Аэлита\n\nВысокая исследовательница с медной кожей и короткими тёмными волосами.';
+    await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/documents/${documentId}`)
+      .set(auth(owner.token))
+      .send({ content: originalContent })
+      .expect(200);
+
+    const chat = await createChat(owner.token, project.slug);
+    await request(app.getHttpServer())
+      .patch(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
+      .set(auth(owner.token))
+      .send({ imageModelId: imageThree.id })
+      .expect(200);
+
+    const prompt =
+      'Портрет Аэлиты: высокая исследовательница с медной кожей, короткими тёмными волосами, в рабочем скафандре, мягкий свет, детализированный цифровой рисунок';
+    provider.enqueue(
+      toolCallChunks([
+        {
+          id: 'call_read',
+          name: 'get_document',
+          args: { documentId },
+        },
+      ]),
+      toolCallChunks([
+        {
+          id: 'call_image',
+          name: 'generate_image',
+          args: { documentId, prompt, alt: 'Портрет Аэлиты' },
+        },
+      ]),
+      textChunks('Запрос на изображение создан и ждёт вашего подтверждения.'),
+    );
+
+    const sent = await sendMessage(owner.token, project.slug, chat.id, {
+      content: 'Создай портрет Аэлиты по описанию из документа',
+      currentDocumentId: documentId,
+    });
+    expect(sent.status).toBe(200);
+    const events = parseEvents(sent.body);
+    const imageEnd = events.find(
+      (event): event is Extract<AiStreamEvent, { type: 'tool_end' }> =>
+        event.type === 'tool_end' && event.step.name === 'generate_image',
+    );
+    expect(imageEnd?.step).toMatchObject({
+      id: 'call_image',
+      status: 'pending',
+      input: { documentId, prompt, alt: 'Портрет Аэлиты' },
+      result: {
+        documentId,
+        title: 'Аэлита',
+        generationId: expect.any(Number),
+        modelName: 'Qwen Image 3',
+      },
+    });
+    const generationId = imageEnd?.step.result?.generationId as number;
+    expect(typeof generationId).toBe('number');
+    expect(provider.imageRequests).toHaveLength(0);
+    expect(String(provider.requests[0]?.messages[0]?.content)).toContain(
+      'Image generation rules',
+    );
+    expect(String(provider.requests[0]?.messages[0]?.content)).toContain(
+      'Never call generate_image automatically',
+    );
+    const pendingToolMessage = provider.requests[2]?.messages.find(
+      (message) => message.role === 'tool' && message.name === 'generate_image',
+    );
+    expect(String(pendingToolMessage?.content)).toContain('pending_approval');
+    expect(String(pendingToolMessage?.content)).toContain(
+      'must approve the request',
+    );
+
+    expect(
+      (await getDocument(owner.token, project.slug, documentId)).content,
+    ).toBe(originalContent);
+    expect(
+      await prisma.client.orm.public.DocumentImage.where({
+        documentId,
+      }).all(),
+    ).toHaveLength(0);
+
+    const detailBefore = await request(app.getHttpServer())
+      .get(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
+      .set(auth(owner.token))
+      .expect(200);
+    const assistantMessage = (
+      detailBefore.body as ChatDetailBody
+    ).messages.find((message) => message.role === 'ASSISTANT');
+    expect(
+      assistantMessage?.steps.find((step) => step.id === 'call_image'),
+    ).toMatchObject({
+      status: 'pending',
+      result: { generationId, documentId, title: 'Аэлита' },
+    });
+
+    const approved = await request(app.getHttpServer())
+      .post(
+        `/api/projects/${project.slug}/ai/chats/${chat.id}/image-generations/${generationId}/approve`,
+      )
+      .set(auth(owner.token))
+      .expect(200);
+    const approvedBody = approved.body as ImageGenerationActionBody;
+    expect(approvedBody.generation).toMatchObject({
+      id: generationId,
+      chatId: chat.id,
+      messageId: assistantMessage!.id,
+      imageModelId: imageThree.id,
+      stepId: 'call_image',
+      documentId,
+      prompt,
+      alt: 'Портрет Аэлиты',
+      status: 'APPROVED',
+      imageId: expect.any(Number),
+      errorCode: null,
+    });
+    const imageId = approvedBody.generation.imageId!;
+    expect(provider.imageRequests).toEqual([{ model: imageThree.key, prompt }]);
+    expect(
+      approvedBody.message?.steps.find((step) => step.id === 'call_image'),
+    ).toMatchObject({
+      status: 'done',
+      result: {
+        generationId,
+        documentId,
+        title: 'Аэлита',
+        imageId,
+        url: `/api/document-images/${imageId}`,
+        modelName: 'Qwen Image 3',
+      },
+    });
+
+    const updatedContent = (
+      await getDocument(owner.token, project.slug, documentId)
+    ).content;
+    expect(updatedContent).toBe(
+      `![Портрет Аэлиты](/api/document-images/${imageId})\n\n${originalContent}`,
+    );
+    const storedImages = await prisma.client.orm.public.DocumentImage.where({
+      documentId,
+    }).all();
+    expect(storedImages).toHaveLength(1);
+    expect(storedImages[0]?.storageKey).toMatch(
+      new RegExp(`^projects/${project.id}/documents/`),
+    );
+    expect(storage.objects.get(storedImages[0]!.storageKey)).toEqual({
+      body: GENERATED_PNG,
+      contentType: 'image/png',
+    });
+
+    const imageResponse = await request(app.getHttpServer())
+      .get(`/api/document-images/${imageId}`)
+      .set(auth(owner.token))
+      .buffer(true)
+      .parse((res, callback) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => callback(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(imageResponse.headers['content-type']).toContain('image/png');
+    expect(imageResponse.body).toEqual(GENERATED_PNG);
+
+    const secondApprove = await request(app.getHttpServer())
+      .post(
+        `/api/projects/${project.slug}/ai/chats/${chat.id}/image-generations/${generationId}/approve`,
+      )
+      .set(auth(owner.token))
+      .expect(409);
+    expectError(secondApprove.body, 409, 'ai_image_generation_not_pending');
+    expect(provider.imageRequests).toHaveLength(1);
+
+    provider.enqueue(
+      toolCallChunks([
+        {
+          id: 'call_image_2',
+          name: 'generate_image',
+          args: { documentId, prompt: 'Другой портрет', alt: 'Другой портрет' },
+        },
+      ]),
+      textChunks('Ещё один запрос ждёт подтверждения.'),
+    );
+    const secondSent = await sendMessage(owner.token, project.slug, chat.id, {
+      content: 'Сделай ещё вариант',
+    });
+    const secondEvents = parseEvents(secondSent.body);
+    const secondImageEnd = secondEvents.find(
+      (event): event is Extract<AiStreamEvent, { type: 'tool_end' }> =>
+        event.type === 'tool_end' && event.step.name === 'generate_image',
+    );
+    const secondGenerationId = secondImageEnd?.step.result
+      ?.generationId as number;
+    const rejected = await request(app.getHttpServer())
+      .post(
+        `/api/projects/${project.slug}/ai/chats/${chat.id}/image-generations/${secondGenerationId}/reject`,
+      )
+      .set(auth(owner.token))
+      .expect(200);
+    const rejectedBody = rejected.body as ImageGenerationActionBody;
+    expect(rejectedBody.generation).toMatchObject({
+      id: secondGenerationId,
+      status: 'REJECTED',
+      imageId: null,
+    });
+    expect(
+      rejectedBody.message?.steps.find((step) => step.id === 'call_image_2'),
+    ).toMatchObject({
+      status: 'error',
+      error: { code: 'image_generation_rejected' },
+    });
+    expect(provider.imageRequests).toHaveLength(1);
+    expect(
+      (await getDocument(owner.token, project.slug, documentId)).content,
+    ).toBe(updatedContent);
+
+    const approveRejected = await request(app.getHttpServer())
+      .post(
+        `/api/projects/${project.slug}/ai/chats/${chat.id}/image-generations/${secondGenerationId}/approve`,
+      )
+      .set(auth(owner.token))
+      .expect(409);
+    expectError(approveRejected.body, 409, 'ai_image_generation_not_pending');
+
+    provider.enqueue(
+      toolCallChunks([
+        {
+          id: 'call_image_3',
+          name: 'generate_image',
+          args: { documentId, prompt: 'Третий портрет', alt: 'Третий портрет' },
+        },
+      ]),
+      textChunks('Третий запрос ждёт подтверждения.'),
+    );
+    const thirdSent = await sendMessage(owner.token, project.slug, chat.id, {
+      content: 'Попробуй ещё',
+    });
+    const thirdEvents = parseEvents(thirdSent.body);
+    const thirdImageEnd = thirdEvents.find(
+      (event): event is Extract<AiStreamEvent, { type: 'tool_end' }> =>
+        event.type === 'tool_end' && event.step.name === 'generate_image',
+    );
+    const thirdGenerationId = thirdImageEnd?.step.result
+      ?.generationId as number;
+    provider.imageResponse = new AiProviderError(
+      'ai_provider_error',
+      'secret upstream details',
+    );
+    const failedApprove = await request(app.getHttpServer())
+      .post(
+        `/api/projects/${project.slug}/ai/chats/${chat.id}/image-generations/${thirdGenerationId}/approve`,
+      )
+      .set(auth(owner.token))
+      .expect(502);
+    expectError(failedApprove.body, 502, 'ai_provider_error');
+    expect(JSON.stringify(failedApprove.body)).not.toContain(
+      'secret upstream details',
+    );
+    const failedRow = await prisma.client.orm.public.AiImageGeneration.where({
+      id: thirdGenerationId,
+    }).first();
+    expect(failedRow).toMatchObject({
+      status: 'FAILED',
+      errorCode: 'ai_provider_error',
+      imageId: null,
+    });
+    const detailAfterFailure = await request(app.getHttpServer())
+      .get(`/api/projects/${project.slug}/ai/chats/${chat.id}`)
+      .set(auth(owner.token))
+      .expect(200);
+    const failedMessage = (
+      detailAfterFailure.body as ChatDetailBody
+    ).messages.find(
+      (message) =>
+        message.role === 'ASSISTANT' &&
+        message.steps.some((step) => step.id === 'call_image_3'),
+    );
+    expect(
+      failedMessage?.steps.find((step) => step.id === 'call_image_3'),
+    ).toMatchObject({
+      status: 'error',
+      error: { code: 'ai_provider_error' },
+    });
+    expect(
+      (await getDocument(owner.token, project.slug, documentId)).content,
+    ).toBe(updatedContent);
+    expect(storage.objects.size).toBe(1);
+  });
+
+  it('accepts generated images above the 5 MB upload limit up to 20 MB', async () => {
+    const owner = await createUser();
+    const project = await createProject(owner.token, 'Большие изображения');
+    const initial = await listDocuments(owner.token, project.slug);
+    const description = section(initial, 'PROJECT_DESCRIPTION');
+    const note = await createNote(
+      owner.token,
+      project.slug,
+      description.systemKey!,
+      'Портрет',
+    );
+    const chat = await createChat(owner.token, project.slug);
+
+    provider.enqueue(
+      toolCallChunks([
+        {
+          id: 'call_large_image',
+          name: 'generate_image',
+          args: {
+            documentId: note.id,
+            prompt: 'Большой детализированный портрет',
+            alt: 'Портрет',
+          },
+        },
+      ]),
+      textChunks('Запрос ждёт подтверждения.'),
+    );
+    const firstSent = await sendMessage(owner.token, project.slug, chat.id, {
+      content: 'Создай большой портрет',
+    });
+    const firstEnd = parseEvents(firstSent.body).find(
+      (event): event is Extract<AiStreamEvent, { type: 'tool_end' }> =>
+        event.type === 'tool_end' && event.step.name === 'generate_image',
+    );
+    const firstGenerationId = firstEnd?.step.result?.generationId as number;
+    const largePng = Buffer.concat([
+      GENERATED_PNG,
+      Buffer.alloc(6 * 1024 * 1024 - GENERATED_PNG.length),
+    ]);
+    provider.imageResponse = { buffer: largePng, mimeType: 'image/png' };
+
+    const approved = await request(app.getHttpServer())
+      .post(
+        `/api/projects/${project.slug}/ai/chats/${chat.id}/image-generations/${firstGenerationId}/approve`,
+      )
+      .set(auth(owner.token))
+      .expect(200);
+    const approvedBody = approved.body as ImageGenerationActionBody;
+    expect(approvedBody.generation).toMatchObject({
+      status: 'APPROVED',
+      errorCode: null,
+      imageId: expect.any(Number),
+    });
+    expect(
+      approvedBody.message?.steps.find(
+        (step) => step.id === 'call_large_image',
+      ),
+    ).toMatchObject({
+      status: 'done',
+      result: { imageId: approvedBody.generation.imageId },
+    });
+    const updatedContent = (
+      await getDocument(owner.token, project.slug, note.id)
+    ).content;
+    expect(updatedContent).toBe(
+      `![Портрет](/api/document-images/${approvedBody.generation.imageId})\n\n${note.content}`,
+    );
+    const storedImages = await prisma.client.orm.public.DocumentImage.where({
+      documentId: note.id,
+    }).all();
+    expect(storedImages).toHaveLength(1);
+    expect(storedImages[0]?.size).toBe(largePng.length);
+    expect(storage.objects.get(storedImages[0]!.storageKey)?.body.length).toBe(
+      largePng.length,
+    );
+
+    provider.enqueue(
+      toolCallChunks([
+        {
+          id: 'call_huge_image',
+          name: 'generate_image',
+          args: {
+            documentId: note.id,
+            prompt: 'Слишком большое изображение',
+            alt: 'Портрет',
+          },
+        },
+      ]),
+      textChunks('Запрос ждёт подтверждения.'),
+    );
+    const secondSent = await sendMessage(owner.token, project.slug, chat.id, {
+      content: 'Создай ещё один портрет',
+    });
+    const secondEnd = parseEvents(secondSent.body).find(
+      (event): event is Extract<AiStreamEvent, { type: 'tool_end' }> =>
+        event.type === 'tool_end' && event.step.name === 'generate_image',
+    );
+    const secondGenerationId = secondEnd?.step.result?.generationId as number;
+    provider.imageResponse = {
+      buffer: Buffer.alloc(MAX_GENERATED_IMAGE_BYTES + 1),
+      mimeType: 'image/png',
+    };
+
+    const tooLarge = await request(app.getHttpServer())
+      .post(
+        `/api/projects/${project.slug}/ai/chats/${chat.id}/image-generations/${secondGenerationId}/approve`,
+      )
+      .set(auth(owner.token))
+      .expect(413);
+    expectError(tooLarge.body, 413, 'document_image_too_large');
+    expect(
+      (await getDocument(owner.token, project.slug, note.id)).content,
+    ).toBe(updatedContent);
+    expect(storage.objects.size).toBe(1);
+    const failedRow = await prisma.client.orm.public.AiImageGeneration.where({
+      id: secondGenerationId,
+    }).first();
+    expect(failedRow).toMatchObject({
+      status: 'FAILED',
+      errorCode: 'document_image_too_large',
+      imageId: null,
+    });
   });
 });

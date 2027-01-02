@@ -15,6 +15,7 @@ const envSchema = z.object({
   PROXYAPI_BASE_URL: z.string().url().default('https://api.proxyapi.ru/v1'),
   PROXYAPI_API_KEY: z.string().optional(),
   AI_MODEL: z.string().optional(),
+  AI_IMAGE_MODEL: z.string().optional(),
   S3_ENDPOINT: z.string().default('http://localhost:9000'),
   S3_REGION: z.string().default('us-east-1'),
   S3_ACCESS_KEY: z.string().optional(),

@@ -7,22 +7,32 @@ import {
 import type { ProjectDetail } from '~~/entities/project'
 import { ApiError, useApi } from '~~/shared/api'
 import {
+  approveAiImage,
   createAiChat,
   deleteAiChat,
   getAiChat,
   listAiChats,
   listAiModels,
+  rejectAiImage,
   sendAiMessage,
   updateAiChat
 } from '../api/aiChat.api'
-import type { AiChatSummary, AiMessage, AiModel, AiStreamEvent, AiToolStep } from './aiChat.types'
+import type {
+  AiChatSummary,
+  AiImageGenerationActionResponse,
+  AiMessage,
+  AiModel,
+  AiStreamEvent,
+  AiToolStep
+} from './aiChat.types'
 
 const KNOWN_TOOL_NAMES = new Set([
   'list_documents',
   'get_document',
   'create_document',
   'update_document',
-  'delete_document'
+  'delete_document',
+  'generate_image'
 ])
 
 const MUTATING_TOOL_NAMES = new Set(['create_document', 'update_document', 'delete_document'])
@@ -36,7 +46,12 @@ const KNOWN_TOOL_ERRORS = new Set([
   'document_type_not_allowed',
   'document_dates_invalid',
   'edit_forbidden',
-  'validation_failed'
+  'validation_failed',
+  'image_generation_rejected',
+  'image_generation_failed',
+  'invalid_document_image_type',
+  'document_image_too_large',
+  'ai_image_model_not_configured'
 ])
 
 function parseDocumentId(value: unknown): number | null {
@@ -87,6 +102,8 @@ export function useAiChat(project: () => ProjectDetail) {
   const modelsLoaded = ref(false)
   const modelsError = ref<string | null>(null)
   const updatingModel = ref(false)
+  const settingsOpen = ref(false)
+  const imageAction = ref<{ generationId: number; action: 'approve' | 'reject' } | null>(null)
   const activeChatId = ref<number | null>(null)
   const messages = ref<AiMessage[]>([])
   const messagesLoading = ref(false)
@@ -112,11 +129,25 @@ export function useAiChat(project: () => ProjectDetail) {
   const activeChat = computed(
     () => chats.value.find((chat) => chat.id === activeChatId.value) ?? null
   )
+  const textModels = computed(() => models.value.filter((model) => model.type === 'TEXT'))
+  const imageModels = computed(() => models.value.filter((model) => model.type === 'IMAGE'))
   const defaultModel = computed(
-    () => models.value.find((model) => model.isDefault) ?? models.value[0] ?? null
+    () => textModels.value.find((model) => model.isDefault) ?? textModels.value[0] ?? null
+  )
+  const defaultImageModel = computed(
+    () => imageModels.value.find((model) => model.isDefault) ?? imageModels.value[0] ?? null
   )
   const selectedModelId = computed(
     () => activeChat.value?.modelId ?? defaultModel.value?.id ?? null
+  )
+  const selectedImageModelId = computed(
+    () => activeChat.value?.imageModelId ?? defaultImageModel.value?.id ?? null
+  )
+  const selectedModel = computed(
+    () => textModels.value.find((model) => model.id === selectedModelId.value) ?? null
+  )
+  const selectedImageModel = computed(
+    () => imageModels.value.find((model) => model.id === selectedImageModelId.value) ?? null
   )
   const deleteTarget = computed(
     () => chats.value.find((chat) => chat.id === deleteTargetId.value) ?? null
@@ -141,6 +172,12 @@ export function useAiChat(project: () => ProjectDetail) {
       ai_not_configured: 'ai.errors.notConfigured',
       ai_model_not_found: 'ai.errors.modelNotFound',
       ai_model_not_configured: 'ai.errors.modelNotConfigured',
+      ai_image_model_not_configured: 'ai.errors.imageModelNotConfigured',
+      ai_model_type_mismatch: 'ai.errors.modelTypeMismatch',
+      ai_image_generation_not_found: 'ai.errors.imageGenerationNotFound',
+      ai_image_generation_not_pending: 'ai.errors.imageGenerationNotPending',
+      image_generation_failed: 'ai.errors.imageGenerationFailed',
+      image_generation_rejected: 'ai.errors.imageGenerationRejected',
       ai_provider_unavailable: 'ai.errors.providerUnavailable',
       ai_provider_error: 'ai.errors.providerError',
       ai_tool_limit: 'ai.errors.toolLimit',
@@ -189,6 +226,8 @@ export function useAiChat(project: () => ProjectDetail) {
     modelsLoading.value = false
     modelsError.value = null
     updatingModel.value = false
+    settingsOpen.value = false
+    imageAction.value = null
     activeChatId.value = null
     messages.value = []
     messagesLoading.value = false
@@ -211,6 +250,7 @@ export function useAiChat(project: () => ProjectDetail) {
       return
     }
     showChatList.value = false
+    settingsOpen.value = false
     const generation = ++messagesGeneration
     activeChatId.value = chatId
     messages.value = []
@@ -230,6 +270,7 @@ export function useAiChat(project: () => ProjectDetail) {
         id: detail.id,
         projectId: detail.projectId,
         modelId: detail.modelId,
+        imageModelId: detail.imageModelId,
         title: detail.title,
         createdAt: detail.createdAt,
         updatedAt: detail.updatedAt
@@ -345,6 +386,7 @@ export function useAiChat(project: () => ProjectDetail) {
     messagesGeneration += 1
     messagesLoading.value = false
     actionError.value = null
+    settingsOpen.value = false
     showChatList.value = true
   }
 
@@ -353,6 +395,7 @@ export function useAiChat(project: () => ProjectDetail) {
     upsertChat(created)
     messagesGeneration += 1
     showChatList.value = false
+    settingsOpen.value = false
     activeChatId.value = created.id
     messages.value = []
     messagesError.value = null
@@ -376,7 +419,11 @@ export function useAiChat(project: () => ProjectDetail) {
     }
   }
 
-  async function changeModel(nextModelId: unknown): Promise<void> {
+  function toggleSettings(): void {
+    settingsOpen.value = !settingsOpen.value
+  }
+
+  async function changeModelSelection(type: 'TEXT' | 'IMAGE', nextModelId: unknown): Promise<void> {
     if (typeof nextModelId !== 'string' && typeof nextModelId !== 'number') {
       return
     }
@@ -388,19 +435,135 @@ export function useAiChat(project: () => ProjectDetail) {
       return
     }
     const chat = activeChat.value
-    if (!chat || chat.modelId === modelId) {
+    if (!chat) {
+      return
+    }
+    const model = models.value.find((entry) => entry.id === modelId && entry.type === type)
+    if (!model) {
+      return
+    }
+    if (type === 'TEXT' && chat.modelId === modelId) {
+      return
+    }
+    if (type === 'IMAGE' && chat.imageModelId === modelId) {
       return
     }
     actionError.value = null
     updatingModel.value = true
     try {
-      const updated = await updateAiChat(api, slug.value, chat.id, { modelId })
+      const updated = await updateAiChat(
+        api,
+        slug.value,
+        chat.id,
+        type === 'TEXT' ? { modelId } : { imageModelId: modelId }
+      )
       upsertChat(updated)
     } catch (cause) {
       actionError.value = describeError(cause, 'ai.errors.updateModel')
     } finally {
       updatingModel.value = false
     }
+  }
+
+  function changeTextModel(nextModelId: unknown): Promise<void> {
+    return changeModelSelection('TEXT', nextModelId)
+  }
+
+  function changeImageModel(nextModelId: unknown): Promise<void> {
+    return changeModelSelection('IMAGE', nextModelId)
+  }
+
+  function applyImageActionResult(result: AiImageGenerationActionResponse): void {
+    const message = result.message
+    if (!message) {
+      return
+    }
+    const index = messages.value.findIndex((entry) => entry.id === message.id)
+    if (index === -1) {
+      return
+    }
+    const next = [...messages.value]
+    next[index] = message
+    messages.value = next
+  }
+
+  async function reloadActiveChat(chatId: number): Promise<void> {
+    try {
+      const detail = await getAiChat(api, slug.value, chatId)
+      if (activeChatId.value !== chatId) {
+        return
+      }
+      messages.value = detail.messages
+      upsertChat({
+        id: detail.id,
+        projectId: detail.projectId,
+        modelId: detail.modelId,
+        imageModelId: detail.imageModelId,
+        title: detail.title,
+        createdAt: detail.createdAt,
+        updatedAt: detail.updatedAt
+      })
+    } catch (cause) {
+      console.error('Failed to reload AI chat after image action', cause)
+    }
+  }
+
+  async function refreshDocumentAfterImage(documentId: number | undefined): Promise<void> {
+    if (documentId === undefined) {
+      return
+    }
+    try {
+      await store.load(api, slug.value, { force: true })
+    } catch (cause) {
+      console.error('Failed to refresh documents after AI image generation', cause)
+      return
+    }
+    if (activeDocumentId.value === documentId) {
+      store.requestDocumentReload(documentId)
+    }
+  }
+
+  async function handleImageAction(step: AiToolStep, action: 'approve' | 'reject'): Promise<void> {
+    const generationId = step.result?.generationId
+    const chatId = activeChatId.value
+    if (
+      generationId === undefined ||
+      chatId === null ||
+      sending.value ||
+      imageAction.value !== null
+    ) {
+      return
+    }
+    actionError.value = null
+    imageAction.value = { generationId, action }
+    try {
+      const result =
+        action === 'approve'
+          ? await approveAiImage(api, slug.value, chatId, generationId)
+          : await rejectAiImage(api, slug.value, chatId, generationId)
+      applyImageActionResult(result)
+      if (action === 'approve') {
+        await refreshDocumentAfterImage(result.generation.documentId)
+      }
+    } catch (cause) {
+      actionError.value = describeError(
+        cause,
+        action === 'approve' ? 'ai.errors.imageGenerationFailed' : 'ai.errors.rejectImage'
+      )
+      await reloadActiveChat(chatId)
+    } finally {
+      if (imageAction.value?.generationId === generationId) {
+        imageAction.value = null
+      }
+    }
+  }
+
+  function approveImage(step: AiToolStep): Promise<void> {
+    return handleImageAction(step, 'approve')
+  }
+
+  function rejectImage(step: AiToolStep): Promise<void> {
+    return handleImageAction(step, 'reject')
   }
 
   function openDeleteChat(chatId: number): void {
@@ -453,7 +616,12 @@ export function useAiChat(project: () => ProjectDetail) {
   }
 
   function toolStepLabel(step: AiToolStep): string {
-    const status = step.status === 'running' ? 'running' : step.status === 'done' ? 'done' : 'error'
+    const status =
+      step.status === 'running' || step.status === 'pending'
+        ? step.status
+        : step.status === 'done'
+          ? 'done'
+          : 'error'
     const tool = KNOWN_TOOL_NAMES.has(step.name) ? step.name : 'unknown'
     return t(`ai.tools.${tool}.${status}`, { title: stepTitle(step) })
   }
@@ -469,7 +637,9 @@ export function useAiChat(project: () => ProjectDetail) {
   function toolStepDocumentPath(step: AiToolStep): string | null {
     if (
       step.status !== 'done' ||
-      (step.name !== 'create_document' && step.name !== 'update_document') ||
+      (step.name !== 'create_document' &&
+        step.name !== 'update_document' &&
+        step.name !== 'generate_image') ||
       !step.result?.documentId
     ) {
       return null
@@ -666,7 +836,14 @@ export function useAiChat(project: () => ProjectDetail) {
     modelsLoading,
     modelsError,
     updatingModel,
+    settingsOpen,
+    imageAction,
+    textModels,
+    imageModels,
     selectedModelId,
+    selectedImageModelId,
+    selectedModel,
+    selectedImageModel,
     activeChatId,
     activeChat,
     messages,
@@ -693,7 +870,11 @@ export function useAiChat(project: () => ProjectDetail) {
     openChatList,
     selectChat,
     createChat,
-    changeModel,
+    toggleSettings,
+    changeTextModel,
+    changeImageModel,
+    approveImage,
+    rejectImage,
     openDeleteChat,
     confirmDeleteChat,
     toolStepLabel,

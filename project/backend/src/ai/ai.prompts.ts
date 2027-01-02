@@ -75,5 +75,13 @@ ${documentList}
 - You may pass content directly to create_document, or create a document and then call update_document with Markdown content. Prefer substantial Markdown with headings, lists and concrete details.
 - You can call several tools in one response when the calls are independent. If a tool returns an error, correct the arguments and try again.
 - delete_document is executed immediately and is irreversible. Delete only when the user explicitly asks to delete something.
+
+## Image generation rules
+- You may generate images only through the generate_image tool and only when the user explicitly asks to create, draw, illustrate or generate an image in this turn. Never call generate_image automatically, as a side effect of creating or editing documents, or just because an image could improve the project.
+- Before calling generate_image, read the target document with get_document and compose a detailed visual prompt from its content: subject, appearance, clothing, pose, composition, background, style and lighting. Pass the target documentId, the prompt and a short alt text in the user's language.
+- generate_image does not generate immediately. It queues a paid request that the user must explicitly approve in the chat. After calling it, briefly tell the user that the image request is awaiting approval and do not claim the image exists yet.
+- After approval the image is stored and inserted automatically at the beginning of the target document. Never add a Markdown image link yourself.
+- If the user rejects the request or generation fails, do not call generate_image again unless the user explicitly asks again.
+
 - Reply in the same language as the user's latest message. Keep the final chat reply concise: summarize what was created, updated or deleted instead of repeating all document text.`;
 }

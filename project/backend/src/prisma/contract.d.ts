@@ -18,9 +18,9 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'72f54d967f004055e7f475db15b1cc2dd535493fe80d422f282c36fe04e0d575'>;
+  StorageHashBase<'b505d3e90edfa9b6b48915a8342bea91a0b17c4573416a51b5884d4a7085a64f'>;
 export type ExecutionHash =
-  ExecutionHashBase<'fe30fb336fe100cf11ab7105f13cade53adfc2b8262d9a38ea2e15ee183912fb'>;
+  ExecutionHashBase<'12a4b04f6440aacc81a43a63f796c0e6cfc09f9632487adbe6bd25b6247deb1c'>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
 
@@ -293,11 +293,20 @@ type ParameterizedOutputTypeFunctions = PgParameterizedOutputTypes;
 type FieldTypeOverrides = {
   readonly public: {
     readonly models: {
+      readonly AiImageGeneration: {
+        readonly status: {
+          readonly output: 'PENDING' | 'PROCESSING' | 'APPROVED' | 'REJECTED' | 'FAILED';
+          readonly input: 'PENDING' | 'PROCESSING' | 'APPROVED' | 'REJECTED' | 'FAILED';
+        };
+      };
       readonly AiMessage: {
         readonly role: {
           readonly output: 'USER' | 'ASSISTANT';
           readonly input: 'USER' | 'ASSISTANT';
         };
+      };
+      readonly AiModel: {
+        readonly type: { readonly output: 'TEXT' | 'IMAGE'; readonly input: 'TEXT' | 'IMAGE' };
       };
       readonly Document: {
         readonly sectionKey: {
@@ -370,11 +379,20 @@ export type FieldInputTypes = FieldTypesFromDomain<
 >;
 type ColumnTypeOverrides = {
   readonly public: {
+    readonly AiImageGeneration: {
+      readonly status: {
+        readonly output: 'PENDING' | 'PROCESSING' | 'APPROVED' | 'REJECTED' | 'FAILED';
+        readonly input: 'PENDING' | 'PROCESSING' | 'APPROVED' | 'REJECTED' | 'FAILED';
+      };
+    };
     readonly AiMessage: {
       readonly role: {
         readonly output: 'USER' | 'ASSISTANT';
         readonly input: 'USER' | 'ASSISTANT';
       };
+    };
+    readonly AiModel: {
+      readonly type: { readonly output: 'TEXT' | 'IMAGE'; readonly input: 'TEXT' | 'IMAGE' };
     };
     readonly Document: {
       readonly sectionKey: {
@@ -447,16 +465,39 @@ export namespace Models {
   export type public_AiChat = {
     createdAt: FieldOutputTypes['public']['AiChat']['createdAt'];
     id: FieldOutputTypes['public']['AiChat']['id'];
+    imageModelId: FieldOutputTypes['public']['AiChat']['imageModelId'];
     modelId: FieldOutputTypes['public']['AiChat']['modelId'];
     projectId: FieldOutputTypes['public']['AiChat']['projectId'];
     title: FieldOutputTypes['public']['AiChat']['title'];
     updatedAt: FieldOutputTypes['public']['AiChat']['updatedAt'];
     userId: FieldOutputTypes['public']['AiChat']['userId'];
+    imageGenerations: public_AiImageGeneration[];
+    imageModel: public_AiModel | null;
     messages: public_AiMessage[];
     model: public_AiModel | null;
     project: public_Project;
     user: public_User;
-    readonly [RelationKeys]?: 'messages' | 'model' | 'project' | 'user';
+    readonly [RelationKeys]?:
+      'imageGenerations' | 'imageModel' | 'messages' | 'model' | 'project' | 'user';
+  };
+  export type public_AiImageGeneration = {
+    alt: FieldOutputTypes['public']['AiImageGeneration']['alt'];
+    chatId: FieldOutputTypes['public']['AiImageGeneration']['chatId'];
+    createdAt: FieldOutputTypes['public']['AiImageGeneration']['createdAt'];
+    documentId: FieldOutputTypes['public']['AiImageGeneration']['documentId'];
+    errorCode: FieldOutputTypes['public']['AiImageGeneration']['errorCode'];
+    id: FieldOutputTypes['public']['AiImageGeneration']['id'];
+    imageId: FieldOutputTypes['public']['AiImageGeneration']['imageId'];
+    imageModelId: FieldOutputTypes['public']['AiImageGeneration']['imageModelId'];
+    messageId: FieldOutputTypes['public']['AiImageGeneration']['messageId'];
+    prompt: FieldOutputTypes['public']['AiImageGeneration']['prompt'];
+    status: FieldOutputTypes['public']['AiImageGeneration']['status'];
+    stepId: FieldOutputTypes['public']['AiImageGeneration']['stepId'];
+    updatedAt: FieldOutputTypes['public']['AiImageGeneration']['updatedAt'];
+    chat: public_AiChat;
+    imageModel: public_AiModel | null;
+    message: public_AiMessage | null;
+    readonly [RelationKeys]?: 'chat' | 'imageModel' | 'message';
   };
   export type public_AiMessage = {
     chatId: FieldOutputTypes['public']['AiMessage']['chatId'];
@@ -467,14 +508,19 @@ export namespace Models {
     role: FieldOutputTypes['public']['AiMessage']['role'];
     steps: FieldOutputTypes['public']['AiMessage']['steps'];
     chat: public_AiChat;
-    readonly [RelationKeys]?: 'chat';
+    imageGenerations: public_AiImageGeneration[];
+    readonly [RelationKeys]?: 'chat' | 'imageGenerations';
   };
   export type public_AiModel = {
+    description: FieldOutputTypes['public']['AiModel']['description'];
     id: FieldOutputTypes['public']['AiModel']['id'];
     key: FieldOutputTypes['public']['AiModel']['key'];
     name: FieldOutputTypes['public']['AiModel']['name'];
+    type: FieldOutputTypes['public']['AiModel']['type'];
     chats: public_AiChat[];
-    readonly [RelationKeys]?: 'chats';
+    imageChats: public_AiChat[];
+    imageGenerations: public_AiImageGeneration[];
+    readonly [RelationKeys]?: 'chats' | 'imageChats' | 'imageGenerations';
   };
   export type public_Document = {
     content: FieldOutputTypes['public']['Document']['content'];
@@ -578,6 +624,7 @@ export namespace Models {
 export declare const models: {
   public: {
     AiChat: Models.public_AiChat;
+    AiImageGeneration: Models.public_AiImageGeneration;
     AiMessage: Models.public_AiMessage;
     AiModel: Models.public_AiModel;
     Document: Models.public_Document;
@@ -628,6 +675,12 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly imageModelId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly modelId: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -668,6 +721,12 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
+                  readonly name: 'AiChat_imageModelId_idx_338e5df1';
+                  readonly prefix: 'AiChat_imageModelId_idx';
+                  readonly columns: readonly ['imageModelId'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'AiChat_modelId_idx_a8222b0e';
                   readonly prefix: 'AiChat_modelId_idx';
                   readonly columns: readonly ['modelId'];
@@ -693,6 +752,18 @@ type ContractBase = Omit<
                 },
               ];
               foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AiChat';
+                    readonly columns: readonly ['imageModelId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AiModel';
+                    readonly columns: readonly ['id'];
+                  };
+                },
                 {
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
@@ -726,6 +797,163 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly AiImageGeneration: {
+              columns: {
+                readonly alt: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                  readonly many: false;
+                };
+                readonly chatId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly documentId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly errorCode: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly imageId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly imageModelId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly messageId: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly prompt: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'PENDING'>;
+                  };
+                  readonly many: false;
+                };
+                readonly stepId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updatedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'AiImageGeneration_chatId_idx_53965835';
+                  readonly prefix: 'AiImageGeneration_chatId_idx';
+                  readonly columns: readonly ['chatId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'AiImageGeneration_imageModelId_idx_338e5df1';
+                  readonly prefix: 'AiImageGeneration_imageModelId_idx';
+                  readonly columns: readonly ['imageModelId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'AiImageGeneration_messageId_idx_3cdded8d';
+                  readonly prefix: 'AiImageGeneration_messageId_idx';
+                  readonly columns: readonly ['messageId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AiImageGeneration';
+                    readonly columns: readonly ['chatId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AiChat';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AiImageGeneration';
+                    readonly columns: readonly ['imageModelId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AiModel';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AiImageGeneration';
+                    readonly columns: readonly ['messageId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'AiMessage';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -817,6 +1045,16 @@ type ContractBase = Omit<
             };
             readonly AiModel: {
               columns: {
+                readonly description: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                  readonly many: false;
+                };
                 readonly id: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -837,6 +1075,16 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly type: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'TEXT'>;
+                  };
                   readonly many: false;
                 };
               };
@@ -1544,9 +1792,17 @@ type ContractBase = Omit<
             };
           };
           readonly valueSet: {
+            readonly AiImageGenerationStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['PENDING', 'PROCESSING', 'APPROVED', 'REJECTED', 'FAILED'];
+            };
             readonly AiMessageRole: {
               readonly kind: 'valueSet';
               readonly values: readonly ['USER', 'ASSISTANT'];
+            };
+            readonly AiModelType: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['TEXT', 'IMAGE'];
             };
             readonly DocumentSystemKey: {
               readonly kind: 'valueSet';
@@ -1592,6 +1848,10 @@ type ContractBase = Omit<
   readonly targetFamily: 'sql';
   readonly roots: {
     readonly AiChat: { readonly namespace: 'public' & NamespaceId; readonly model: 'AiChat' };
+    readonly AiImageGeneration: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'AiImageGeneration';
+    };
     readonly AiMessage: { readonly namespace: 'public' & NamespaceId; readonly model: 'AiMessage' };
     readonly AiModel: { readonly namespace: 'public' & NamespaceId; readonly model: 'AiModel' };
     readonly Document: { readonly namespace: 'public' & NamespaceId; readonly model: 'Document' };
@@ -1632,6 +1892,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly imageModelId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly modelId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -1658,6 +1922,29 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly imageGenerations: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AiImageGeneration';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['chatId'];
+                };
+              };
+              readonly imageModel: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AiModel';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['imageModelId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
               readonly messages: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -1709,11 +1996,133 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly id: { readonly column: 'id' };
+                readonly imageModelId: { readonly column: 'imageModelId' };
                 readonly modelId: { readonly column: 'modelId' };
                 readonly projectId: { readonly column: 'projectId' };
                 readonly title: { readonly column: 'title' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
                 readonly userId: { readonly column: 'userId' };
+              };
+            };
+          };
+          readonly AiImageGeneration: {
+            readonly fields: {
+              readonly alt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly chatId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly documentId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly errorCode: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly imageId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly imageModelId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly messageId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly prompt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly stepId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly chat: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AiChat';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['chatId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly imageModel: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AiModel';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['imageModelId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly message: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AiMessage';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['messageId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'AiImageGeneration';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly alt: { readonly column: 'alt' };
+                readonly chatId: { readonly column: 'chatId' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly documentId: { readonly column: 'documentId' };
+                readonly errorCode: { readonly column: 'errorCode' };
+                readonly id: { readonly column: 'id' };
+                readonly imageId: { readonly column: 'imageId' };
+                readonly imageModelId: { readonly column: 'imageModelId' };
+                readonly messageId: { readonly column: 'messageId' };
+                readonly prompt: { readonly column: 'prompt' };
+                readonly status: { readonly column: 'status' };
+                readonly stepId: { readonly column: 'stepId' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
           };
@@ -1765,6 +2174,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['id'];
                 };
               };
+              readonly imageGenerations: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AiImageGeneration';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['messageId'];
+                };
+              };
             };
             readonly storage: {
               readonly table: 'AiMessage';
@@ -1782,6 +2202,10 @@ type ContractBase = Omit<
           };
           readonly AiModel: {
             readonly fields: {
+              readonly description: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -1791,6 +2215,10 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly type: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -1807,14 +2235,38 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['modelId'];
                 };
               };
+              readonly imageChats: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AiChat';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['imageModelId'];
+                };
+              };
+              readonly imageGenerations: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AiImageGeneration';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['imageModelId'];
+                };
+              };
             };
             readonly storage: {
               readonly table: 'AiModel';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly description: { readonly column: 'description' };
                 readonly id: { readonly column: 'id' };
                 readonly key: { readonly column: 'key' };
                 readonly name: { readonly column: 'name' };
+                readonly type: { readonly column: 'type' };
               };
             };
           };
@@ -2441,11 +2893,28 @@ type ContractBase = Omit<
           };
         };
         readonly enum: {
+          readonly AiImageGenerationStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'PENDING'; readonly value: 'PENDING' },
+              { readonly name: 'PROCESSING'; readonly value: 'PROCESSING' },
+              { readonly name: 'APPROVED'; readonly value: 'APPROVED' },
+              { readonly name: 'REJECTED'; readonly value: 'REJECTED' },
+              { readonly name: 'FAILED'; readonly value: 'FAILED' },
+            ];
+          };
           readonly AiMessageRole: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
               { readonly name: 'USER'; readonly value: 'USER' },
               { readonly name: 'ASSISTANT'; readonly value: 'ASSISTANT' },
+            ];
+          };
+          readonly AiModelType: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'TEXT'; readonly value: 'TEXT' },
+              { readonly name: 'IMAGE'; readonly value: 'IMAGE' },
             ];
           };
           readonly DocumentSystemKey: {
@@ -2495,9 +2964,20 @@ type ContractBase = Omit<
           };
         };
         readonly enumMemberTypes?: {
+          readonly AiImageGenerationStatus: readonly [
+            { readonly name: 'PENDING'; readonly value: 'PENDING' },
+            { readonly name: 'PROCESSING'; readonly value: 'PROCESSING' },
+            { readonly name: 'APPROVED'; readonly value: 'APPROVED' },
+            { readonly name: 'REJECTED'; readonly value: 'REJECTED' },
+            { readonly name: 'FAILED'; readonly value: 'FAILED' },
+          ];
           readonly AiMessageRole: readonly [
             { readonly name: 'USER'; readonly value: 'USER' },
             { readonly name: 'ASSISTANT'; readonly value: 'ASSISTANT' },
+          ];
+          readonly AiModelType: readonly [
+            { readonly name: 'TEXT'; readonly value: 'TEXT' },
+            { readonly name: 'IMAGE'; readonly value: 'IMAGE' },
           ];
           readonly DocumentSystemKey: readonly [
             { readonly name: 'PROJECT_DESCRIPTION'; readonly value: 'PROJECT_DESCRIPTION' },
@@ -2588,6 +3068,35 @@ type ContractBase = Omit<
           };
           readonly ref: {
             readonly entry: 'AiChat';
+            readonly field: 'updatedAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'AiImageGeneration';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly onUpdate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'AiImageGeneration';
             readonly field: 'updatedAt';
             readonly namespace: 'public';
           };

@@ -241,6 +241,10 @@ export class DocumentsRepository {
     return this.images.create(data);
   }
 
+  async deleteImage(id: number) {
+    await this.images.where({ id }).deleteFirst();
+  }
+
   async findImageById(id: number) {
     return this.images.where({ id }).first();
   }

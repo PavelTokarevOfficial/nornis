@@ -459,10 +459,14 @@
       "placeholder": "Describe what to create or change…"
     },
     "model": {
-      "label": "Model",
+      "label": "Text model",
       "placeholder": "Select a model",
       "loading": "Loading models…",
-      "empty": "No models available"
+      "empty": "No models available",
+      "textLabel": "Text model",
+      "imageLabel": "Image model",
+      "textEmpty": "No text models available",
+      "imageEmpty": "No image models available"
     },
     "tools": {
       "list_documents": {
@@ -494,6 +498,12 @@
         "running": "Working…",
         "done": "Action completed",
         "error": "Action failed"
+      },
+      "generate_image": {
+        "running": "Preparing image request…",
+        "pending": "Awaiting approval: {title}",
+        "done": "Image added to “{title}”",
+        "error": "Could not generate the image"
       }
     },
     "toolErrors": {
@@ -506,7 +516,12 @@
       "document_dates_invalid": "Check the document dates.",
       "edit_forbidden": "You do not have permission to edit this project.",
       "validation_failed": "Invalid tool arguments.",
-      "unknown": "The action failed."
+      "unknown": "The action failed.",
+      "image_generation_rejected": "You denied image generation.",
+      "image_generation_failed": "Could not generate the image.",
+      "invalid_document_image_type": "The provider returned an unsupported image format.",
+      "document_image_too_large": "The generated image is larger than 20 MB.",
+      "ai_image_model_not_configured": "AI image model is not configured. Run the seeder."
     },
     "errors": {
       "network": "Could not reach the server. Try again.",
@@ -529,7 +544,28 @@
       "updateModel": "Could not select the model.",
       "deleteChat": "Could not delete the chat.",
       "send": "Could not send the message.",
-      "generic": "Could not complete the AI request."
+      "generic": "Could not complete the AI request.",
+      "imageModelNotConfigured": "AI image model is not configured. Run the seeder.",
+      "modelTypeMismatch": "The model does not match the selected type.",
+      "imageGenerationNotFound": "Image request not found.",
+      "imageGenerationNotPending": "The image request has already been handled.",
+      "imageGenerationFailed": "Could not generate the image. Try again.",
+      "imageGenerationRejected": "Image generation was denied.",
+      "rejectImage": "Could not deny image generation."
+    },
+    "settings": {
+      "open": "Model settings",
+      "title": "Chat models"
+    },
+    "image": {
+      "confirmation": {
+        "title": "Generate an image for “{title}”?",
+        "description": "Model: {model}. Paid generation starts only after confirmation.",
+        "deny": "Deny",
+        "approve": "Approve",
+        "approving": "Generating…",
+        "rejecting": "Denying…"
+      }
     }
   },
   "profile": {
