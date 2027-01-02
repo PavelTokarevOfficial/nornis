@@ -22,7 +22,12 @@ import {
   SendAiMessageDto,
   UpdateAiChatDto,
 } from './dto/ai.dto.js';
-import type { AiChatDetail, AiChatSummary, AiModel } from './ai.types.js';
+import type {
+  AiChatDetail,
+  AiChatSummary,
+  AiImageGenerationActionResponse,
+  AiModel,
+} from './ai.types.js';
 
 @Controller('projects/:slug/ai/chats')
 @Can(UserPolicy, 'access')
@@ -73,6 +78,28 @@ export class AiController {
     @CurrentUser() user: PublicUser,
   ): Promise<void> {
     await this.ai.deleteChat(slug, chatId, user);
+  }
+
+  @Post(':chatId/image-generations/:generationId/approve')
+  @HttpCode(HttpStatus.OK)
+  approveImage(
+    @Param('slug') slug: string,
+    @Param('chatId', ParseIntPipe) chatId: number,
+    @Param('generationId', ParseIntPipe) generationId: number,
+    @CurrentUser() user: PublicUser,
+  ): Promise<AiImageGenerationActionResponse> {
+    return this.ai.approveImageGeneration(slug, chatId, generationId, user);
+  }
+
+  @Post(':chatId/image-generations/:generationId/reject')
+  @HttpCode(HttpStatus.OK)
+  rejectImage(
+    @Param('slug') slug: string,
+    @Param('chatId', ParseIntPipe) chatId: number,
+    @Param('generationId', ParseIntPipe) generationId: number,
+    @CurrentUser() user: PublicUser,
+  ): Promise<AiImageGenerationActionResponse> {
+    return this.ai.rejectImageGeneration(slug, chatId, generationId, user);
   }
 
   @Post(':chatId/messages')

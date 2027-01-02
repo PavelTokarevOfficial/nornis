@@ -1,6 +1,8 @@
 import {
   AiProviderError,
   type AiCompletionRequest,
+  type AiGeneratedImage,
+  type AiImageGenerationRequest,
   type AiProvider,
   type AiProviderChunk,
 } from './ai.provider.js';
@@ -37,6 +39,41 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function detectImageMime(buffer: Buffer): string {
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return 'image/png';
+  }
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return 'image/jpeg';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  if (
+    buffer.length >= 6 &&
+    (buffer.toString('ascii', 0, 6) === 'GIF87a' ||
+      buffer.toString('ascii', 0, 6) === 'GIF89a')
+  ) {
+    return 'image/gif';
+  }
+  return 'application/octet-stream';
+}
+
 export class ProxyApiProvider implements AiProvider {
   private readonly baseUrl: string;
   private readonly apiKey: string;
@@ -46,6 +83,73 @@ export class ProxyApiProvider implements AiProvider {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.apiKey = options.apiKey;
     this.fetchFn = options.fetchFn ?? fetch;
+  }
+
+  async generateImage(
+    request: AiImageGenerationRequest,
+  ): Promise<AiGeneratedImage> {
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.baseUrl}/images/generations`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: request.model,
+          prompt: request.prompt,
+          n: 1,
+          response_format: 'b64_json',
+        }),
+        signal: request.signal,
+      });
+    } catch {
+      throw new AiProviderError(
+        'ai_provider_unavailable',
+        'AI provider request failed',
+      );
+    }
+
+    if (!response.ok) {
+      await response.text().catch(() => '');
+      throw new AiProviderError(
+        'ai_provider_error',
+        `AI provider returned HTTP ${response.status}`,
+        { status: response.status },
+      );
+    }
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new AiProviderError(
+        'ai_provider_error',
+        'AI provider returned an invalid image response',
+      );
+    }
+    const data =
+      isRecord(payload) && Array.isArray(payload.data) ? payload.data : [];
+    const first = data[0];
+    const encoded =
+      isRecord(first) && typeof first.b64_json === 'string'
+        ? first.b64_json
+        : '';
+    if (!encoded) {
+      throw new AiProviderError(
+        'ai_provider_error',
+        'AI provider did not return an image',
+      );
+    }
+    const buffer = Buffer.from(encoded, 'base64');
+    if (buffer.length === 0) {
+      throw new AiProviderError(
+        'ai_provider_error',
+        'AI provider returned an empty image',
+      );
+    }
+    return { buffer, mimeType: detectImageMime(buffer) };
   }
 
   async *streamChatCompletion(

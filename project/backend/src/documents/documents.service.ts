@@ -21,10 +21,7 @@ import {
   type DocumentSystemSectionDefinition,
   type DocumentType,
 } from './document.types.js';
-import {
-  isDatedDocumentType,
-  isValidDateOnly,
-} from './document-hierarchy.js';
+import { isDatedDocumentType, isValidDateOnly } from './document-hierarchy.js';
 import {
   type CreateDocumentDto,
   type MoveDocumentDto,
@@ -36,6 +33,7 @@ import {
 } from './documents.repository.js';
 
 export const MAX_DOCUMENT_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const DOCUMENT_IMAGE_EXTENSIONS: Record<string, string> = {
   'image/png': 'png',
@@ -76,6 +74,19 @@ function documentNotFound(): never {
     message: 'Document not found',
     errorCode: 'document_not_found',
   });
+}
+
+function normalizeImageAlt(alt: string): string {
+  const normalized = alt
+    .replace(/[\\[\]\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+  return normalized || 'AI image';
+}
+
+function prependImageMarkdown(content: string, markdown: string): string {
+  return content.length === 0 ? markdown : `${markdown}\n\n${content}`;
 }
 
 function documentParentNotFound(): never {
@@ -184,7 +195,9 @@ function resolveRequiredDates(
     documentDatesInvalid('Only STORY and EVENT documents have dates');
   }
   const startDate =
-    input.startDate !== undefined ? input.startDate : (existing?.startDate ?? null);
+    input.startDate !== undefined
+      ? input.startDate
+      : (existing?.startDate ?? null);
   const endDate =
     input.endDate !== undefined ? input.endDate : (existing?.endDate ?? null);
   if (!startDate || !endDate) {
@@ -653,6 +666,101 @@ export class DocumentsService {
       return {
         id: created.id,
         url: `/api/document-images/${created.id}`,
+        mimeType: created.mimeType,
+        size: created.size,
+        createdAt: created.createdAt,
+      };
+    } catch (error) {
+      await this.deleteStorageObjectQuietly(storageKey);
+      throw error;
+    }
+  }
+
+  async attachGeneratedImage(
+    slug: string,
+    documentId: number,
+    image: { buffer: Buffer; mimeType: string },
+    alt: string,
+    user: PublicUser,
+  ): Promise<DocumentImageInfo> {
+    const access = await this.resolveEditAccess(slug, user);
+    const projectId = access.project.id;
+    const virtualSection = getDocumentSystemSectionByVirtualId(documentId);
+    if (!virtualSection) {
+      const document = await this.documents.findById(projectId, documentId);
+      if (!document) {
+        documentNotFound();
+      }
+    }
+
+    if (
+      !DOCUMENT_IMAGE_EXTENSIONS[image.mimeType] ||
+      image.buffer.length === 0
+    ) {
+      throw new BadRequestException({
+        message: 'Document image must be a PNG, JPEG, WebP or GIF file',
+        errorCode: 'invalid_document_image_type',
+      });
+    }
+    if (image.buffer.length > MAX_GENERATED_IMAGE_BYTES) {
+      throw new PayloadTooLargeException({
+        message: 'Generated image must not exceed 20 MB',
+        errorCode: 'document_image_too_large',
+      });
+    }
+
+    const extension = DOCUMENT_IMAGE_EXTENSIONS[image.mimeType];
+    const storageKey = `projects/${projectId}/documents/${randomUUID()}.${extension}`;
+    await this.storage.uploadObject(storageKey, image.buffer, image.mimeType);
+
+    try {
+      const created = virtualSection
+        ? await this.documents.createSectionImage({
+            projectId,
+            key: virtualSection.key,
+            storageKey,
+            mimeType: image.mimeType,
+            size: image.buffer.length,
+          })
+        : await this.documents.createImage({
+            projectId,
+            documentId,
+            sectionId: null,
+            storageKey,
+            mimeType: image.mimeType,
+            size: image.buffer.length,
+          });
+      const url = `/api/document-images/${created.id}`;
+      const markdown = `![${normalizeImageAlt(alt)}](${url})`;
+
+      try {
+        if (virtualSection) {
+          const section = await this.documents.findSection(
+            projectId,
+            virtualSection.key,
+          );
+          await this.documents.saveSectionContent(
+            projectId,
+            virtualSection.key,
+            prependImageMarkdown(section?.content ?? '', markdown),
+          );
+        } else {
+          const fresh = await this.documents.findById(projectId, documentId);
+          if (!fresh) {
+            documentNotFound();
+          }
+          await this.documents.update(fresh.id, {
+            content: prependImageMarkdown(fresh.content, markdown),
+          });
+        }
+      } catch (error) {
+        await this.documents.deleteImage(created.id).catch(() => undefined);
+        throw error;
+      }
+
+      return {
+        id: created.id,
+        url,
         mimeType: created.mimeType,
         size: created.size,
         createdAt: created.createdAt,

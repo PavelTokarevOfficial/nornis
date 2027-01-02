@@ -11,6 +11,7 @@ import {
   TraceTitle
 } from '~~/shared/ui'
 import type { AiToolStep } from '../model/aiChat.types'
+import AiImageConfirmation from './AiImageConfirmation.vue'
 import AiToolStepItem from './AiToolStepItem.vue'
 
 const props = withDefaults(
@@ -21,13 +22,22 @@ const props = withDefaults(
     stepLabel: (step: AiToolStep) => string
     stepError: (step: AiToolStep) => string | null
     stepPath: (step: AiToolStep) => string | null
+    imageAction?: { generationId: number; action: 'approve' | 'reject' } | null
+    imageDisabled?: boolean
   }>(),
   {
     reasoning: '',
     steps: () => [],
-    streaming: false
+    streaming: false,
+    imageAction: null,
+    imageDisabled: false
   }
 )
+
+const emit = defineEmits<{
+  approveImage: [step: AiToolStep]
+  rejectImage: [step: AiToolStep]
+}>()
 
 const { t } = useI18n()
 const reasoningOpen = ref(false)
@@ -41,6 +51,18 @@ watch(
   },
   { immediate: true }
 )
+
+function imageBusyAction(step: AiToolStep): 'approve' | 'reject' | null {
+  const generationId = step.result?.generationId
+  if (
+    generationId === undefined ||
+    !props.imageAction ||
+    props.imageAction.generationId !== generationId
+  ) {
+    return null
+  }
+  return props.imageAction.action
+}
 </script>
 
 <template>
@@ -61,13 +83,25 @@ watch(
       </TraceCollapsibleContent>
     </TraceCollapsible>
 
-    <AiToolStepItem
-      v-for="step in steps"
-      :key="step.id"
-      :label="stepLabel(step)"
-      :status="step.status"
-      :error="stepError(step)"
-      :to="stepPath(step)"
-    />
+    <template v-for="step in steps" :key="step.id">
+      <AiToolStepItem
+        :label="stepLabel(step)"
+        :status="step.status"
+        :error="stepError(step)"
+        :to="stepPath(step)"
+      />
+      <AiImageConfirmation
+        v-if="
+          step.name === 'generate_image' &&
+          step.status === 'pending' &&
+          step.result?.generationId !== undefined
+        "
+        :step="step"
+        :busy-action="imageBusyAction(step)"
+        :disabled="imageDisabled"
+        @approve="emit('approveImage', step)"
+        @reject="emit('rejectImage', step)"
+      />
+    </template>
   </Trace>
 </template>

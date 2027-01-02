@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleCheck, CircleX, LoaderCircle } from '@lucide/vue'
+import { CircleCheck, CircleX, Clock, LoaderCircle } from '@lucide/vue'
 import { TraceIcon, TraceLine, TraceTitle } from '~~/shared/ui'
 import type { AiToolStep } from '../model/aiChat.types'
 
@@ -17,6 +17,7 @@ defineProps<{
       <TraceIcon>
         <LoaderCircle v-if="status === 'running'" class="animate-spin" />
         <CircleCheck v-else-if="status === 'done'" />
+        <Clock v-else-if="status === 'pending'" />
         <CircleX v-else />
       </TraceIcon>
       <TraceTitle>

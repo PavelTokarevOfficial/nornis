@@ -6,6 +6,7 @@ import {
   FileText,
   MessageSquareText,
   Plus,
+  Settings,
   Sparkles,
   Square,
   Trash2,
@@ -64,7 +65,14 @@ const {
   modelsLoading,
   modelsError,
   updatingModel,
+  settingsOpen,
+  imageAction,
+  textModels,
+  imageModels,
   selectedModelId,
+  selectedImageModelId,
+  selectedModel,
+  selectedImageModel,
   activeChatId,
   activeChat,
   messages,
@@ -90,7 +98,11 @@ const {
   openChatList,
   selectChat,
   createChat,
-  changeModel,
+  toggleSettings,
+  changeTextModel,
+  changeImageModel,
+  approveImage,
+  rejectImage,
   openDeleteChat,
   confirmDeleteChat,
   toolStepLabel,
@@ -103,6 +115,9 @@ const {
 const activeChatTitle = computed(() => activeChat.value?.title || t('ai.chats.untitled'))
 const selectedModelValue = computed(() =>
   selectedModelId.value === null ? undefined : String(selectedModelId.value)
+)
+const selectedImageModelValue = computed(() =>
+  selectedImageModelId.value === null ? undefined : String(selectedImageModelId.value)
 )
 
 function messageAlign(message: AiMessage): 'start' | 'end' {
@@ -183,6 +198,17 @@ function onDeleteOpen(value: boolean): void {
               <ArrowLeft />
             </Button>
             <h2 class="min-w-0 flex-1 truncate text-sm font-semibold">{{ activeChatTitle }}</h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-controls="ai-model-settings"
+              :aria-label="t('ai.settings.open')"
+              :aria-expanded="settingsOpen"
+              @click="toggleSettings"
+            >
+              <Settings />
+            </Button>
           </template>
           <Button
             type="button"
@@ -193,6 +219,92 @@ function onDeleteOpen(value: boolean): void {
           >
             <X />
           </Button>
+        </div>
+
+        <div
+          v-if="!showChatList && settingsOpen"
+          id="ai-model-settings"
+          class="border-b border-border bg-muted/20 p-3"
+        >
+          <div class="mb-2 text-xs font-medium text-muted-foreground">
+            {{ t('ai.settings.title') }}
+          </div>
+          <div
+            v-if="modelsLoading && models.length === 0"
+            class="flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <Spinner class="size-3.5" />
+            {{ t('ai.model.loading') }}
+          </div>
+          <Alert v-else-if="modelsError" variant="destructive" class="p-2">
+            <AlertDescription class="flex flex-col items-start gap-2 text-xs">
+              <span>{{ modelsError }}</span>
+              <Button type="button" variant="outline" size="sm" @click="loadModels">
+                {{ t('ai.chats.retry') }}
+              </Button>
+            </AlertDescription>
+          </Alert>
+          <div v-else class="flex flex-col gap-3">
+            <div>
+              <span class="text-xs text-muted-foreground">{{ t('ai.model.textLabel') }}</span>
+              <Select
+                v-if="textModels.length > 0"
+                :model-value="selectedModelValue"
+                :disabled="sending || updatingModel || modelsLoading"
+                @update:model-value="changeTextModel"
+              >
+                <SelectTrigger size="sm" class="mt-1 w-full" :aria-label="t('ai.model.textLabel')">
+                  <SelectValue :placeholder="t('ai.model.placeholder')" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="model in textModels" :key="model.id" :value="String(model.id)">
+                    {{ model.name }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <p v-else class="mt-1 text-xs text-muted-foreground">
+                {{ t('ai.model.textEmpty') }}
+              </p>
+              <p
+                v-if="selectedModel?.description"
+                class="mt-1 text-xs leading-relaxed text-muted-foreground"
+              >
+                {{ selectedModel.description }}
+              </p>
+            </div>
+
+            <div>
+              <span class="text-xs text-muted-foreground">{{ t('ai.model.imageLabel') }}</span>
+              <Select
+                v-if="imageModels.length > 0"
+                :model-value="selectedImageModelValue"
+                :disabled="sending || updatingModel || modelsLoading"
+                @update:model-value="changeImageModel"
+              >
+                <SelectTrigger size="sm" class="mt-1 w-full" :aria-label="t('ai.model.imageLabel')">
+                  <SelectValue :placeholder="t('ai.model.placeholder')" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="model in imageModels"
+                    :key="model.id"
+                    :value="String(model.id)"
+                  >
+                    {{ model.name }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <p v-else class="mt-1 text-xs text-muted-foreground">
+                {{ t('ai.model.imageEmpty') }}
+              </p>
+              <p
+                v-if="selectedImageModel?.description"
+                class="mt-1 text-xs leading-relaxed text-muted-foreground"
+              >
+                {{ selectedImageModel.description }}
+              </p>
+            </div>
+          </div>
         </div>
 
         <template v-if="showChatList">
@@ -341,6 +453,10 @@ function onDeleteOpen(value: boolean): void {
                             :step-label="toolStepLabel"
                             :step-error="toolStepError"
                             :step-path="toolStepDocumentPath"
+                            :image-action="imageAction"
+                            :image-disabled="sending"
+                            @approve-image="approveImage"
+                            @reject-image="rejectImage"
                           />
                           <Bubble
                             v-if="message.content"
@@ -376,6 +492,10 @@ function onDeleteOpen(value: boolean): void {
                             :step-label="toolStepLabel"
                             :step-error="toolStepError"
                             :step-path="toolStepDocumentPath"
+                            :image-action="imageAction"
+                            :image-disabled="sending"
+                            @approve-image="approveImage"
+                            @reject-image="rejectImage"
                           />
                           <Bubble v-if="streamingText.length > 0" variant="muted" align="start">
                             <BubbleContent>
@@ -441,44 +561,6 @@ function onDeleteOpen(value: boolean): void {
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
-            <div class="mt-2 flex min-h-7 items-center justify-between gap-2">
-              <span class="shrink-0 text-xs text-muted-foreground">
-                {{ t('ai.model.label') }}
-              </span>
-              <Select
-                v-if="models.length > 0"
-                :model-value="selectedModelValue"
-                :disabled="sending || updatingModel || modelsLoading"
-                @update:model-value="changeModel"
-              >
-                <SelectTrigger size="sm" class="min-w-0 max-w-56" :aria-label="t('ai.model.label')">
-                  <SelectValue :placeholder="t('ai.model.placeholder')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="model in models" :key="model.id" :value="String(model.id)">
-                    {{ model.name }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              <span v-else-if="modelsLoading" class="text-xs text-muted-foreground">
-                {{ t('ai.model.loading') }}
-              </span>
-              <div v-else-if="modelsError" class="flex min-w-0 items-center gap-2">
-                <span class="truncate text-xs text-destructive">{{ modelsError }}</span>
-                <Button
-                  type="button"
-                  variant="link"
-                  size="sm"
-                  class="h-auto shrink-0 p-0"
-                  @click="loadModels"
-                >
-                  {{ t('ai.chats.retry') }}
-                </Button>
-              </div>
-              <span v-else class="text-xs text-muted-foreground">
-                {{ t('ai.model.empty') }}
-              </span>
-            </div>
           </form>
         </template>
       </div>

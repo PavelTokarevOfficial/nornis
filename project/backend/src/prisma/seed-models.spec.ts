@@ -18,25 +18,66 @@ describe('seedModels', () => {
     await db.close();
   });
 
-  it('defines the current and cheaper ProxyAPI models in code', () => {
-    expect(SEED_MODELS).toEqual([
+  it('defines text and image ProxyAPI models with descriptions in code', () => {
+    expect(SEED_MODELS.map((model) => ({
+      name: model.name,
+      key: model.key,
+      type: model.type,
+    }))).toEqual([
       {
         name: 'DeepSeek V4.1 Flash 1214',
         key: 'deepseek/deepseek-v4.1-flash-1214',
+        type: 'TEXT',
       },
       {
         name: 'DeepSeek V4 Flash',
         key: 'deepseek/deepseek-v4-flash',
+        type: 'TEXT',
+      },
+      {
+        name: 'Qwen Image 2.1 Turbo',
+        key: 'qwen/qwen-image-2.1-turbo',
+        type: 'IMAGE',
+      },
+      {
+        name: 'Qwen Image 2.1 Pro',
+        key: 'qwen/qwen-image-2.1-pro',
+        type: 'IMAGE',
+      },
+      {
+        name: 'Qwen Image 3',
+        key: 'qwen/qwen-image-3',
+        type: 'IMAGE',
+      },
+      {
+        name: 'Qwen Image 3 Pro',
+        key: 'qwen/qwen-image-3-pro',
+        type: 'IMAGE',
       },
     ]);
+    for (const model of SEED_MODELS) {
+      expect(model.description.length).toBeGreaterThan(0);
+    }
+    expect(SEED_MODELS.find((model) => model.key === 'qwen/qwen-image-2.1-turbo')?.description)
+      .toContain('600 ₽');
   });
 
   it('creates missing models once and skips existing keys', async () => {
     const firstKey = uniqueKey();
     const secondKey = uniqueKey();
     const models = [
-      { name: 'First model', key: `  ${firstKey}  ` },
-      { name: 'Second model', key: secondKey },
+      {
+        name: 'First model',
+        key: `  ${firstKey}  `,
+        type: 'IMAGE' as const,
+        description: '  First description  ',
+      },
+      {
+        name: 'Second model',
+        key: secondKey,
+        type: 'TEXT' as const,
+        description: 'Second description',
+      },
     ];
 
     const first = await seedModels(db, models);
@@ -49,6 +90,8 @@ describe('seedModels', () => {
     expect(created).not.toBeNull();
     expect(created!.name).toBe('First model');
     expect(created!.key).toBe(firstKey);
+    expect(created!.type).toBe('IMAGE');
+    expect(created!.description).toBe('First description');
 
     const second = await seedModels(db, models);
     expect(second).toEqual({
@@ -70,7 +113,12 @@ describe('seedModels', () => {
     });
 
     const result = await seedModels(db, [
-      { name: 'Replacement name', key },
+      {
+        name: 'Replacement name',
+        key,
+        type: 'IMAGE',
+        description: 'Replacement description',
+      },
     ]);
     expect(result).toEqual({ created: [], skipped: [key] });
 

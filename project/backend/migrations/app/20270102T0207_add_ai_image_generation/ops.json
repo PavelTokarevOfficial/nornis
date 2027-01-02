@@ -1,0 +1,702 @@
+[
+  {
+    "id": "table.AiImageGeneration",
+    "label": "Create table \"AiImageGeneration\"",
+    "summary": "Creates table \"AiImageGeneration\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "AiImageGeneration"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"AiImageGeneration\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AiImageGeneration\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"AiImageGeneration\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"AiImageGeneration\"",
+        "sql": "CREATE TABLE \"public\".\"AiImageGeneration\" (\n  \"alt\" text DEFAULT '' NOT NULL,\n  \"chatId\" int4 NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"documentId\" int4 NOT NULL,\n  \"errorCode\" text,\n  \"id\" SERIAL NOT NULL,\n  \"imageId\" int4,\n  \"imageModelId\" int4,\n  \"messageId\" int4,\n  \"prompt\" text NOT NULL,\n  \"status\" text DEFAULT 'PENDING' NOT NULL,\n  \"stepId\" text NOT NULL,\n  \"updatedAt\" timestamptz(3) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"AiImageGeneration_status_check_eb210604\" CHECK (\"status\" IN ('PENDING', 'PROCESSING', 'APPROVED', 'REJECTED', 'FAILED'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"AiImageGeneration\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"AiImageGeneration\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"AiImageGeneration\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.AiChat.imageModelId",
+    "label": "Add column \"imageModelId\" to \"AiChat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "imageModelId",
+        "table": "AiChat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"imageModelId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AiChat",
+          "imageModelId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"imageModelId\" on \"AiChat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"imageModelId\"",
+        "sql": "ALTER TABLE \"public\".\"AiChat\" ADD COLUMN \"imageModelId\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"imageModelId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AiChat",
+          "imageModelId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"imageModelId\" on \"AiChat\""
+        }
+      },
+      {
+        "description": "verify column \"imageModelId\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "AiChat",
+          "imageModelId",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.AiModel.description",
+    "label": "Add column \"description\" to \"AiModel\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "description",
+        "table": "AiModel"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"description\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AiModel",
+          "description"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"description\" on \"AiModel\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"description\"",
+        "sql": "ALTER TABLE \"public\".\"AiModel\" ADD COLUMN \"description\" text DEFAULT '' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"description\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AiModel",
+          "description"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"description\" on \"AiModel\""
+        }
+      },
+      {
+        "description": "verify column \"description\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "AiModel",
+          "description",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"description\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "AiModel",
+          "description",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.AiModel.type",
+    "label": "Add column \"type\" to \"AiModel\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "type",
+        "table": "AiModel"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"type\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AiModel",
+          "type"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"type\" on \"AiModel\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"type\"",
+        "sql": "ALTER TABLE \"public\".\"AiModel\" ADD COLUMN \"type\" text DEFAULT 'TEXT' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"type\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AiModel",
+          "type"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"type\" on \"AiModel\""
+        }
+      },
+      {
+        "description": "verify column \"type\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "AiModel",
+          "type",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"type\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "AiModel",
+          "type",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.AiModel.AiModel_type_check_c9a41325",
+    "label": "Add check constraint \"AiModel_type_check_c9a41325\" on \"AiModel\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "AiModel_type_check_c9a41325",
+        "table": "AiModel"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"AiModel_type_check_c9a41325\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "AiModel_type_check_c9a41325",
+          "public",
+          "\"public\".\"AiModel\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"AiModel_type_check_c9a41325\" on \"AiModel\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"AiModel_type_check_c9a41325\"",
+        "sql": "ALTER TABLE \"public\".\"AiModel\" ADD CONSTRAINT \"AiModel_type_check_c9a41325\" CHECK (\"type\" IN ('TEXT', 'IMAGE'))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"AiModel_type_check_c9a41325\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "AiModel_type_check_c9a41325",
+          "public",
+          "\"public\".\"AiModel\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AiChat.AiChat_imageModelId_idx_338e5df1",
+    "label": "Create index \"AiChat_imageModelId_idx_338e5df1\" on \"AiChat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AiChat_imageModelId_idx_338e5df1",
+        "table": "AiChat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AiChat_imageModelId_idx_338e5df1\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AiChat_imageModelId_idx_338e5df1\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AiChat_imageModelId_idx_338e5df1\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AiChat_imageModelId_idx_338e5df1\"",
+        "sql": "CREATE INDEX \"AiChat_imageModelId_idx_338e5df1\" ON \"public\".\"AiChat\" (\"imageModelId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AiChat_imageModelId_idx_338e5df1\" exists on \"AiChat\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AiChat_imageModelId_idx_338e5df1\"",
+          "i",
+          "I",
+          "\"public\".\"AiChat\"",
+          "btree",
+          "[\"imageModelId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AiImageGeneration.AiImageGeneration_chatId_idx_53965835",
+    "label": "Create index \"AiImageGeneration_chatId_idx_53965835\" on \"AiImageGeneration\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AiImageGeneration_chatId_idx_53965835",
+        "table": "AiImageGeneration"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AiImageGeneration_chatId_idx_53965835\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AiImageGeneration_chatId_idx_53965835\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AiImageGeneration_chatId_idx_53965835\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AiImageGeneration_chatId_idx_53965835\"",
+        "sql": "CREATE INDEX \"AiImageGeneration_chatId_idx_53965835\" ON \"public\".\"AiImageGeneration\" (\"chatId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AiImageGeneration_chatId_idx_53965835\" exists on \"AiImageGeneration\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AiImageGeneration_chatId_idx_53965835\"",
+          "i",
+          "I",
+          "\"public\".\"AiImageGeneration\"",
+          "btree",
+          "[\"chatId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AiImageGeneration.AiImageGeneration_imageModelId_idx_338e5df1",
+    "label": "Create index \"AiImageGeneration_imageModelId_idx_338e5df1\" on \"AiImageGeneration\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AiImageGeneration_imageModelId_idx_338e5df1",
+        "table": "AiImageGeneration"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AiImageGeneration_imageModelId_idx_338e5df1\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AiImageGeneration_imageModelId_idx_338e5df1\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AiImageGeneration_imageModelId_idx_338e5df1\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AiImageGeneration_imageModelId_idx_338e5df1\"",
+        "sql": "CREATE INDEX \"AiImageGeneration_imageModelId_idx_338e5df1\" ON \"public\".\"AiImageGeneration\" (\"imageModelId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AiImageGeneration_imageModelId_idx_338e5df1\" exists on \"AiImageGeneration\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AiImageGeneration_imageModelId_idx_338e5df1\"",
+          "i",
+          "I",
+          "\"public\".\"AiImageGeneration\"",
+          "btree",
+          "[\"imageModelId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AiImageGeneration.AiImageGeneration_messageId_idx_3cdded8d",
+    "label": "Create index \"AiImageGeneration_messageId_idx_3cdded8d\" on \"AiImageGeneration\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AiImageGeneration_messageId_idx_3cdded8d",
+        "table": "AiImageGeneration"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AiImageGeneration_messageId_idx_3cdded8d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AiImageGeneration_messageId_idx_3cdded8d\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"AiImageGeneration_messageId_idx_3cdded8d\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AiImageGeneration_messageId_idx_3cdded8d\"",
+        "sql": "CREATE INDEX \"AiImageGeneration_messageId_idx_3cdded8d\" ON \"public\".\"AiImageGeneration\" (\"messageId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AiImageGeneration_messageId_idx_3cdded8d\" exists on \"AiImageGeneration\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"AiImageGeneration_messageId_idx_3cdded8d\"",
+          "i",
+          "I",
+          "\"public\".\"AiImageGeneration\"",
+          "btree",
+          "[\"messageId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.AiChat.AiChat_imageModelId_fkey",
+    "label": "Add foreign key \"AiChat_imageModelId_fkey\" on \"AiChat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "AiChat_imageModelId_fkey",
+        "table": "AiChat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"AiChat_imageModelId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "AiChat_imageModelId_fkey",
+          "public",
+          "\"public\".\"AiChat\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"AiChat_imageModelId_fkey\" on \"AiChat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"AiChat_imageModelId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"AiChat\"\nADD CONSTRAINT \"AiChat_imageModelId_fkey\"\nFOREIGN KEY (\"imageModelId\")\nREFERENCES \"public\".\"AiModel\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"AiChat_imageModelId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "AiChat_imageModelId_fkey",
+          "public",
+          "\"public\".\"AiChat\"",
+          "f",
+          "[\"imageModelId\"]",
+          "\"public\".\"AiModel\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.AiImageGeneration.AiImageGeneration_chatId_fkey",
+    "label": "Add foreign key \"AiImageGeneration_chatId_fkey\" on \"AiImageGeneration\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "AiImageGeneration_chatId_fkey",
+        "table": "AiImageGeneration"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"AiImageGeneration_chatId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "AiImageGeneration_chatId_fkey",
+          "public",
+          "\"public\".\"AiImageGeneration\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"AiImageGeneration_chatId_fkey\" on \"AiImageGeneration\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"AiImageGeneration_chatId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"AiImageGeneration\"\nADD CONSTRAINT \"AiImageGeneration_chatId_fkey\"\nFOREIGN KEY (\"chatId\")\nREFERENCES \"public\".\"AiChat\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"AiImageGeneration_chatId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "AiImageGeneration_chatId_fkey",
+          "public",
+          "\"public\".\"AiImageGeneration\"",
+          "f",
+          "[\"chatId\"]",
+          "\"public\".\"AiChat\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.AiImageGeneration.AiImageGeneration_imageModelId_fkey",
+    "label": "Add foreign key \"AiImageGeneration_imageModelId_fkey\" on \"AiImageGeneration\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "AiImageGeneration_imageModelId_fkey",
+        "table": "AiImageGeneration"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"AiImageGeneration_imageModelId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "AiImageGeneration_imageModelId_fkey",
+          "public",
+          "\"public\".\"AiImageGeneration\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"AiImageGeneration_imageModelId_fkey\" on \"AiImageGeneration\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"AiImageGeneration_imageModelId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"AiImageGeneration\"\nADD CONSTRAINT \"AiImageGeneration_imageModelId_fkey\"\nFOREIGN KEY (\"imageModelId\")\nREFERENCES \"public\".\"AiModel\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"AiImageGeneration_imageModelId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "AiImageGeneration_imageModelId_fkey",
+          "public",
+          "\"public\".\"AiImageGeneration\"",
+          "f",
+          "[\"imageModelId\"]",
+          "\"public\".\"AiModel\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.AiImageGeneration.AiImageGeneration_messageId_fkey",
+    "label": "Add foreign key \"AiImageGeneration_messageId_fkey\" on \"AiImageGeneration\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "AiImageGeneration_messageId_fkey",
+        "table": "AiImageGeneration"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"AiImageGeneration_messageId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "AiImageGeneration_messageId_fkey",
+          "public",
+          "\"public\".\"AiImageGeneration\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"AiImageGeneration_messageId_fkey\" on \"AiImageGeneration\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"AiImageGeneration_messageId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"AiImageGeneration\"\nADD CONSTRAINT \"AiImageGeneration_messageId_fkey\"\nFOREIGN KEY (\"messageId\")\nREFERENCES \"public\".\"AiMessage\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"AiImageGeneration_messageId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "AiImageGeneration_messageId_fkey",
+          "public",
+          "\"public\".\"AiImageGeneration\"",
+          "f",
+          "[\"messageId\"]",
+          "\"public\".\"AiMessage\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  }
+]

@@ -8,6 +8,10 @@
       "model": "AiChat",
       "namespace": "public"
     },
+    "AiImageGeneration": {
+      "model": "AiImageGeneration",
+      "namespace": "public"
+    },
     "AiMessage": {
       "model": "AiMessage",
       "namespace": "public"
@@ -49,6 +53,31 @@
     "namespaces": {
       "public": {
         "enum": {
+          "AiImageGenerationStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "PENDING",
+                "value": "PENDING"
+              },
+              {
+                "name": "PROCESSING",
+                "value": "PROCESSING"
+              },
+              {
+                "name": "APPROVED",
+                "value": "APPROVED"
+              },
+              {
+                "name": "REJECTED",
+                "value": "REJECTED"
+              },
+              {
+                "name": "FAILED",
+                "value": "FAILED"
+              }
+            ]
+          },
           "AiMessageRole": {
             "codecId": "pg/text@1",
             "members": [
@@ -59,6 +88,19 @@
               {
                 "name": "ASSISTANT",
                 "value": "ASSISTANT"
+              }
+            ]
+          },
+          "AiModelType": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "TEXT",
+                "value": "TEXT"
+              },
+              {
+                "name": "IMAGE",
+                "value": "IMAGE"
               }
             ]
           },
@@ -188,6 +230,13 @@
                   "kind": "scalar"
                 }
               },
+              "imageModelId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "modelId": {
                 "nullable": true,
                 "type": {
@@ -228,6 +277,37 @@
               }
             },
             "relations": {
+              "imageGenerations": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "chatId"
+                  ]
+                },
+                "to": {
+                  "model": "AiImageGeneration",
+                  "namespace": "public"
+                }
+              },
+              "imageModel": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "imageModelId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "AiModel",
+                  "namespace": "public"
+                }
+              },
               "messages": {
                 "cardinality": "1:N",
                 "on": {
@@ -300,6 +380,9 @@
                 "id": {
                   "column": "id"
                 },
+                "imageModelId": {
+                  "column": "imageModelId"
+                },
                 "modelId": {
                   "column": "modelId"
                 },
@@ -318,6 +401,208 @@
               },
               "namespaceId": "public",
               "table": "AiChat"
+            }
+          },
+          "AiImageGeneration": {
+            "fields": {
+              "alt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "chatId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "documentId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "errorCode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "imageId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "imageModelId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "messageId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "prompt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "AiImageGenerationStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "stepId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              }
+            },
+            "relations": {
+              "chat": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "chatId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "AiChat",
+                  "namespace": "public"
+                }
+              },
+              "imageModel": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "imageModelId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "AiModel",
+                  "namespace": "public"
+                }
+              },
+              "message": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "messageId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "AiMessage",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "alt": {
+                  "column": "alt"
+                },
+                "chatId": {
+                  "column": "chatId"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "documentId": {
+                  "column": "documentId"
+                },
+                "errorCode": {
+                  "column": "errorCode"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "imageId": {
+                  "column": "imageId"
+                },
+                "imageModelId": {
+                  "column": "imageModelId"
+                },
+                "messageId": {
+                  "column": "messageId"
+                },
+                "prompt": {
+                  "column": "prompt"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "stepId": {
+                  "column": "stepId"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "AiImageGeneration"
             }
           },
           "AiMessage": {
@@ -397,6 +682,21 @@
                   "model": "AiChat",
                   "namespace": "public"
                 }
+              },
+              "imageGenerations": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "messageId"
+                  ]
+                },
+                "to": {
+                  "model": "AiImageGeneration",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -429,6 +729,13 @@
           },
           "AiModel": {
             "fields": {
+              "description": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -449,6 +756,19 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "type": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "AiModelType",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
               }
             },
             "relations": {
@@ -466,10 +786,43 @@
                   "model": "AiChat",
                   "namespace": "public"
                 }
+              },
+              "imageChats": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "imageModelId"
+                  ]
+                },
+                "to": {
+                  "model": "AiChat",
+                  "namespace": "public"
+                }
+              },
+              "imageGenerations": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "imageModelId"
+                  ]
+                },
+                "to": {
+                  "model": "AiImageGeneration",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
               "fields": {
+                "description": {
+                  "column": "description"
+                },
                 "id": {
                   "column": "id"
                 },
@@ -478,6 +831,9 @@
                 },
                 "name": {
                   "column": "name"
+                },
+                "type": {
+                  "column": "type"
                 }
               },
               "namespaceId": "public",
@@ -1528,6 +1884,11 @@
                   },
                   "nullable": false
                 },
+                "imageModelId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "modelId": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -1562,6 +1923,26 @@
                 }
               },
               "foreignKeys": [
+                {
+                  "index": {
+                    "name": "AiChat_imageModelId_idx_338e5df1"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "imageModelId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AiChat"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AiModel"
+                  }
+                },
                 {
                   "index": {
                     "name": "AiChat_modelId_idx_a8222b0e"
@@ -1626,6 +2007,14 @@
               "indexes": [
                 {
                   "columns": [
+                    "imageModelId"
+                  ],
+                  "name": "AiChat_imageModelId_idx_338e5df1",
+                  "prefix": "AiChat_imageModelId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "modelId"
                   ],
                   "name": "AiChat_modelId_idx_a8222b0e",
@@ -1655,6 +2044,204 @@
                   ],
                   "name": "AiChat_userId_idx_a489d58a",
                   "prefix": "AiChat_userId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
+            "AiImageGeneration": {
+              "checks": [
+                {
+                  "expression": "\"status\" IN ('PENDING', 'PROCESSING', 'APPROVED', 'REJECTED', 'FAILED')",
+                  "name": "AiImageGeneration_status_check_eb210604",
+                  "prefix": "AiImageGeneration_status_check"
+                }
+              ],
+              "columns": {
+                "alt": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": ""
+                  },
+                  "nullable": false
+                },
+                "chatId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "documentId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "errorCode": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "id": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "imageId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "imageModelId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "messageId": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
+                "prompt": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "PENDING"
+                  },
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "AiImageGenerationStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "stepId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "AiImageGeneration_chatId_idx_53965835"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "chatId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AiImageGeneration"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AiChat"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "AiImageGeneration_imageModelId_idx_338e5df1"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "imageModelId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AiImageGeneration"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AiModel"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "AiImageGeneration_messageId_idx_3cdded8d"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "messageId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AiImageGeneration"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "AiMessage"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "chatId"
+                  ],
+                  "name": "AiImageGeneration_chatId_idx_53965835",
+                  "prefix": "AiImageGeneration_chatId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "imageModelId"
+                  ],
+                  "name": "AiImageGeneration_imageModelId_idx_338e5df1",
+                  "prefix": "AiImageGeneration_imageModelId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "messageId"
+                  ],
+                  "name": "AiImageGeneration_messageId_idx_3cdded8d",
+                  "prefix": "AiImageGeneration_messageId_idx",
                   "unique": false
                 }
               ],
@@ -1775,7 +2362,23 @@
               "uniques": []
             },
             "AiModel": {
+              "checks": [
+                {
+                  "expression": "\"type\" IN ('TEXT', 'IMAGE')",
+                  "name": "AiModel_type_check_c9a41325",
+                  "prefix": "AiModel_type_check"
+                }
+              ],
               "columns": {
+                "description": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": ""
+                  },
+                  "nullable": false
+                },
                 "id": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -1794,6 +2397,21 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "type": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "TEXT"
+                  },
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "AiModelType",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 }
               },
               "foreignKeys": [],
@@ -2728,11 +3346,28 @@
             }
           },
           "valueSet": {
+            "AiImageGenerationStatus": {
+              "kind": "valueSet",
+              "values": [
+                "PENDING",
+                "PROCESSING",
+                "APPROVED",
+                "REJECTED",
+                "FAILED"
+              ]
+            },
             "AiMessageRole": {
               "kind": "valueSet",
               "values": [
                 "USER",
                 "ASSISTANT"
+              ]
+            },
+            "AiModelType": {
+              "kind": "valueSet",
+              "values": [
+                "TEXT",
+                "IMAGE"
               ]
             },
             "DocumentSystemKey": {
@@ -2786,10 +3421,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "72f54d967f004055e7f475db15b1cc2dd535493fe80d422f282c36fe04e0d575"
+    "storageHash": "b505d3e90edfa9b6b48915a8342bea91a0b17c4573416a51b5884d4a7085a64f"
   },
   "execution": {
-    "executionHash": "fe30fb336fe100cf11ab7105f13cade53adfc2b8262d9a38ea2e15ee183912fb",
+    "executionHash": "12a4b04f6440aacc81a43a63f796c0e6cfc09f9632487adbe6bd25b6247deb1c",
     "mutations": {
       "defaults": [
         {
@@ -2823,6 +3458,41 @@
           },
           "ref": {
             "entry": "AiChat",
+            "field": "updatedAt",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "ref": {
+            "entry": "AiImageGeneration",
+            "field": "createdAt",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "onUpdate": {
+            "id": "timestampNow",
+            "kind": "generator",
+            "params": {
+              "precision": 3
+            }
+          },
+          "ref": {
+            "entry": "AiImageGeneration",
             "field": "updatedAt",
             "namespace": "public"
           }

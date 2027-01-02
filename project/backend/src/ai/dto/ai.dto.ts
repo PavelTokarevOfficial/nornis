@@ -23,12 +23,23 @@ export class CreateAiChatDto {
   @IsInt()
   @Min(1)
   modelId?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  imageModelId?: number;
 }
 
 export class UpdateAiChatDto {
+  @IsOptional()
   @IsInt()
   @Min(1)
-  modelId!: number;
+  modelId?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  imageModelId?: number;
 }
 
 export class SendAiMessageDto {

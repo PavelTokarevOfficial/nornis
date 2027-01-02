@@ -176,6 +176,104 @@ describe('ProxyApiProvider', () => {
     });
   });
 
+  it('generates an image through the OpenAI-compatible images endpoint', async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const fetchFn = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ data: [{ b64_json: bytes.toString('base64') }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const provider = new ProxyApiProvider({
+      baseUrl: 'https://api.proxyapi.ru/v1/',
+      apiKey: 'test-key',
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+
+    const result = await provider.generateImage({
+      model: 'qwen/qwen-image-2.1-turbo',
+      prompt: 'Портрет героя',
+    });
+
+    expect(result).toEqual({ buffer: bytes, mimeType: 'image/png' });
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe('https://api.proxyapi.ru/v1/images/generations');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toMatchObject({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer test-key',
+    });
+    expect(JSON.parse(init.body as string)).toEqual({
+      model: 'qwen/qwen-image-2.1-turbo',
+      prompt: 'Портрет героя',
+      n: 1,
+      response_format: 'b64_json',
+    });
+  });
+
+  it('marks unknown image bytes as unsupported instead of guessing PNG', async () => {
+    const bytes = Buffer.from('not-an-image');
+    const provider = new ProxyApiProvider({
+      baseUrl: 'https://api.proxyapi.ru/v1',
+      apiKey: 'key',
+      fetchFn: vi.fn(async () =>
+        new Response(
+          JSON.stringify({ data: [{ b64_json: bytes.toString('base64') }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ) as unknown as typeof fetch,
+    });
+
+    await expect(
+      provider.generateImage({ model: 'm', prompt: 'p' }),
+    ).resolves.toEqual({
+      buffer: bytes,
+      mimeType: 'application/octet-stream',
+    });
+  });
+
+  it('throws sanitized provider errors for failed image generation', async () => {
+    const httpProvider = new ProxyApiProvider({
+      baseUrl: 'https://api.proxyapi.ru/v1',
+      apiKey: 'key',
+      fetchFn: vi.fn(async () =>
+        new Response('{"error":{"message":"secret detail"}}', { status: 500 }),
+      ) as unknown as typeof fetch,
+    });
+    await expect(
+      httpProvider.generateImage({ model: 'm', prompt: 'p' }),
+    ).rejects.toMatchObject({
+      code: 'ai_provider_error',
+      message: 'AI provider returned HTTP 500',
+      status: 500,
+    });
+
+    const emptyProvider = new ProxyApiProvider({
+      baseUrl: 'https://api.proxyapi.ru/v1',
+      apiKey: 'key',
+      fetchFn: vi.fn(async () =>
+        new Response(JSON.stringify({ data: [] }), { status: 200 }),
+      ) as unknown as typeof fetch,
+    });
+    await expect(
+      emptyProvider.generateImage({ model: 'm', prompt: 'p' }),
+    ).rejects.toMatchObject({ code: 'ai_provider_error' });
+
+    const networkProvider = new ProxyApiProvider({
+      baseUrl: 'https://api.proxyapi.ru/v1',
+      apiKey: 'key',
+      fetchFn: vi.fn(async () => {
+        throw new TypeError('fetch failed');
+      }) as unknown as typeof fetch,
+    });
+    await expect(
+      networkProvider.generateImage({ model: 'm', prompt: 'p' }),
+    ).rejects.toMatchObject({ code: 'ai_provider_unavailable' });
+  });
+
   it('throws a provider error for network failures and stream errors', async () => {
     const failingFetch = vi.fn(async () => {
       throw new TypeError('fetch failed');

@@ -1,5 +1,11 @@
 import type { ApiClient } from '~~/shared/api'
-import type { AiChatDetail, AiChatSummary, AiModel, AiStreamEvent } from '../model/aiChat.types'
+import type {
+  AiChatDetail,
+  AiChatSummary,
+  AiImageGenerationActionResponse,
+  AiModel,
+  AiStreamEvent
+} from '../model/aiChat.types'
 
 function projectPath(slug: string): string {
   return `/projects/${encodeURIComponent(slug)}`
@@ -20,7 +26,7 @@ export function listAiChats(api: ApiClient, slug: string): Promise<AiChatSummary
 export function createAiChat(
   api: ApiClient,
   slug: string,
-  payload: { title?: string; modelId?: number } = {}
+  payload: { title?: string; modelId?: number; imageModelId?: number } = {}
 ): Promise<AiChatSummary> {
   return api.request<AiChatSummary>(chatsPath(slug), {
     method: 'POST',
@@ -32,7 +38,7 @@ export function updateAiChat(
   api: ApiClient,
   slug: string,
   chatId: number,
-  payload: { modelId: number }
+  payload: { modelId?: number; imageModelId?: number }
 ): Promise<AiChatSummary> {
   return api.request<AiChatSummary>(`${chatsPath(slug)}/${chatId}`, {
     method: 'PATCH',
@@ -48,6 +54,30 @@ export async function deleteAiChat(api: ApiClient, slug: string, chatId: number)
   await api.request<undefined>(`${chatsPath(slug)}/${chatId}`, {
     method: 'DELETE'
   })
+}
+
+export function approveAiImage(
+  api: ApiClient,
+  slug: string,
+  chatId: number,
+  generationId: number
+): Promise<AiImageGenerationActionResponse> {
+  return api.request<AiImageGenerationActionResponse>(
+    `${chatsPath(slug)}/${chatId}/image-generations/${generationId}/approve`,
+    { method: 'POST' }
+  )
+}
+
+export function rejectAiImage(
+  api: ApiClient,
+  slug: string,
+  chatId: number,
+  generationId: number
+): Promise<AiImageGenerationActionResponse> {
+  return api.request<AiImageGenerationActionResponse>(
+    `${chatsPath(slug)}/${chatId}/image-generations/${generationId}/reject`,
+    { method: 'POST' }
+  )
 }
 
 export function sendAiMessage(

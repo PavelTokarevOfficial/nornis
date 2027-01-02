@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadGatewayException,
   BadRequestException,
+  ConflictException,
   HttpException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
   ServiceUnavailableException,
@@ -38,11 +41,15 @@ import {
 import { buildSystemPrompt } from './ai.prompts.js';
 import { AiRepository } from './ai.repository.js';
 import {
+  DEFAULT_AI_IMAGE_MODEL,
   DEFAULT_AI_MODEL,
   type AiChatDetail,
   type AiChatSummary,
+  type AiImageGeneration,
+  type AiImageGenerationActionResponse,
   type AiMessage,
   type AiModel,
+  type AiModelType,
   type AiStreamEvent,
   type AiToolStep,
   type AiToolStepError,
@@ -123,6 +130,14 @@ const updateDocumentArgsSchema = z
 
 const deleteDocumentArgsSchema = z
   .object({ documentId: documentIdSchema })
+  .strict();
+
+const generateImageArgsSchema = z
+  .object({
+    documentId: documentIdSchema,
+    prompt: z.string().trim().min(1).max(4000),
+    alt: z.string().trim().min(1).max(300).optional(),
+  })
   .strict();
 
 export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
@@ -271,6 +286,36 @@ export const AI_TOOL_DEFINITIONS: AiToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'generate_image',
+      description:
+        'Queue an image generation request for a project document. Use ONLY when the user explicitly asks to create, draw, illustrate or generate an image. This does not generate immediately: it creates a pending request that the user must approve in the chat before any paid generation or document change. The generated image is inserted at the beginning of the target document after approval.',
+      parameters: {
+        type: 'object',
+        properties: {
+          documentId: {
+            type: 'integer',
+            description:
+              'The id of the project document where the approved image will be inserted.',
+          },
+          prompt: {
+            type: 'string',
+            description:
+              'Detailed visual prompt for the image model, based on the document content.',
+          },
+          alt: {
+            type: 'string',
+            description:
+              'Short alternative text describing the image, at most 300 characters.',
+          },
+        },
+        required: ['documentId', 'prompt'],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 interface PreparedMessage {
@@ -292,6 +337,7 @@ interface StoredChatRow {
   id: number;
   projectId: number;
   modelId: number | null;
+  imageModelId: number | null;
   title: string;
   createdAt: Date;
   updatedAt: Date;
@@ -335,6 +381,43 @@ function modelNotConfigured(): never {
   });
 }
 
+function imageModelNotConfigured(): never {
+  throw new ServiceUnavailableException({
+    message: 'AI image model is not configured',
+    errorCode: 'ai_image_model_not_configured',
+  });
+}
+
+function modelTypeMismatch(expected: AiModelType): never {
+  throw new BadRequestException({
+    message: `AI model must be a ${expected.toLowerCase()} model`,
+    errorCode: 'ai_model_type_mismatch',
+  });
+}
+
+function imageGenerationNotFound(): never {
+  throw new NotFoundException({
+    message: 'AI image generation not found',
+    errorCode: 'ai_image_generation_not_found',
+  });
+}
+
+function imageGenerationNotPending(): never {
+  throw new ConflictException({
+    message: 'AI image generation is no longer pending',
+    errorCode: 'ai_image_generation_not_pending',
+  });
+}
+
+function normalizeImageAlt(alt: string | undefined, fallbackTitle: string): string {
+  const normalized = (alt ?? fallbackTitle)
+    .replace(/[\\[\]\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+  return normalized || 'AI image';
+}
+
 function deriveTitle(content: string): string {
   const normalized = content.replace(/\s+/g, ' ').trim();
   if (normalized.length <= 120) {
@@ -347,7 +430,9 @@ function formatStepActivity(step: AiToolStep): string {
   const details =
     step.status === 'error'
       ? `error ${step.error?.code ?? 'unknown'}: ${step.error?.message ?? ''}`
-      : `ok ${step.result ? JSON.stringify(step.result) : ''}`;
+      : step.status === 'pending'
+        ? `pending approval ${step.result ? JSON.stringify(step.result) : ''}`
+        : `ok ${step.result ? JSON.stringify(step.result) : ''}`;
   return `${step.name}(${JSON.stringify(step.input)}) -> ${details}`;
 }
 
@@ -383,6 +468,12 @@ function summarizeInput(
   }
   if (typeof record.endDate === 'string') {
     input.endDate = record.endDate.slice(0, 10);
+  }
+  if (name === 'generate_image' && typeof record.prompt === 'string') {
+    input.prompt = record.prompt.slice(0, 4000);
+  }
+  if (name === 'generate_image' && typeof record.alt === 'string') {
+    input.alt = record.alt.slice(0, 300);
   }
   return input;
 }
@@ -442,12 +533,18 @@ export class AiService {
   async listModels(slug: string, user: PublicUser): Promise<AiModel[]> {
     await this.documents.getEditableProjectContext(slug, user);
     const models = await this.repository.listModels();
-    const defaultKey = this.defaultModelKey();
+    const defaultTextKey = this.defaultModelKey();
+    const defaultImageKey = this.defaultImageModelKey();
     return models.map((model) => ({
       id: model.id,
       name: model.name,
       key: model.key,
-      isDefault: model.key === defaultKey,
+      type: model.type,
+      description: model.description,
+      isDefault:
+        model.type === 'IMAGE'
+          ? model.key === defaultImageKey
+          : model.key === defaultTextKey,
     }));
   }
 
@@ -472,18 +569,44 @@ export class AiService {
       if (!model) {
         modelNotFound();
       }
+      if (model.type !== 'TEXT') {
+        modelTypeMismatch('TEXT');
+      }
       modelId = model.id;
     } else {
       const defaultModel = await this.repository.findModelByKey(
         this.defaultModelKey(),
       );
-      modelId = defaultModel?.id ?? null;
+      modelId =
+        defaultModel && defaultModel.type === 'TEXT' ? defaultModel.id : null;
     }
+
+    let imageModelId: number | null = null;
+    if (dto.imageModelId !== undefined) {
+      const imageModel = await this.repository.findModel(dto.imageModelId);
+      if (!imageModel) {
+        modelNotFound();
+      }
+      if (imageModel.type !== 'IMAGE') {
+        modelTypeMismatch('IMAGE');
+      }
+      imageModelId = imageModel.id;
+    } else {
+      const defaultImageModel = await this.repository.findModelByKey(
+        this.defaultImageModelKey(),
+      );
+      imageModelId =
+        defaultImageModel && defaultImageModel.type === 'IMAGE'
+          ? defaultImageModel.id
+          : null;
+    }
+
     const chat = await this.repository.createChat({
       projectId: project.id,
       userId: user.id,
       title: dto.title?.trim() ?? '',
       modelId,
+      imageModelId,
     });
     return this.toChatSummary(chat);
   }
@@ -499,16 +622,176 @@ export class AiService {
     if (!chat) {
       chatNotFound();
     }
-    const model = await this.repository.findModel(dto.modelId);
-    if (!model) {
-      modelNotFound();
+
+    const changes: { modelId?: number; imageModelId?: number } = {};
+    if (dto.modelId !== undefined) {
+      const model = await this.repository.findModel(dto.modelId);
+      if (!model) {
+        modelNotFound();
+      }
+      if (model.type !== 'TEXT') {
+        modelTypeMismatch('TEXT');
+      }
+      changes.modelId = model.id;
     }
-    const updated = await this.repository.updateChatModel(chat.id, model.id);
+    if (dto.imageModelId !== undefined) {
+      const imageModel = await this.repository.findModel(dto.imageModelId);
+      if (!imageModel) {
+        modelNotFound();
+      }
+      if (imageModel.type !== 'IMAGE') {
+        modelTypeMismatch('IMAGE');
+      }
+      changes.imageModelId = imageModel.id;
+    }
+    if (changes.modelId === undefined && changes.imageModelId === undefined) {
+      throw new BadRequestException({
+        message: 'At least one of modelId or imageModelId is required',
+        errorCode: 'validation_failed',
+      });
+    }
+
+    const updated = await this.repository.updateChatModels(chat.id, changes);
     return this.toChatSummary({
       ...chat,
-      modelId: model.id,
+      ...changes,
       updatedAt: updated?.updatedAt ?? chat.updatedAt,
     });
+  }
+
+  async approveImageGeneration(
+    slug: string,
+    chatId: number,
+    generationId: number,
+    user: PublicUser,
+  ): Promise<AiImageGenerationActionResponse> {
+    const project = await this.documents.getEditableProjectContext(slug, user);
+    const chat = await this.repository.findChat(project.id, user.id, chatId);
+    if (!chat) {
+      chatNotFound();
+    }
+    const generation = await this.repository.findImageGeneration(
+      chat.id,
+      generationId,
+    );
+    if (!generation) {
+      imageGenerationNotFound();
+    }
+    if (generation.status !== 'PENDING') {
+      imageGenerationNotPending();
+    }
+    if (!this.provider) {
+      providerNotConfigured();
+    }
+    const imageModel = await this.resolveGenerationImageModel(
+      generation.imageModelId,
+    );
+
+    const claimed = await this.repository.claimImageGeneration(generation.id);
+    if (!claimed) {
+      imageGenerationNotPending();
+    }
+
+    try {
+      const generated = await this.provider.generateImage({
+        model: imageModel.key,
+        prompt: claimed.prompt,
+      });
+      const saved = await this.documents.attachGeneratedImage(
+        slug,
+        claimed.documentId,
+        generated,
+        claimed.alt,
+        user,
+      );
+      const approved =
+        (await this.repository.updateImageGeneration(claimed.id, {
+          status: 'APPROVED',
+          imageId: saved.id,
+          errorCode: null,
+        })) ?? claimed;
+      const finalRow = {
+        ...approved,
+        status: 'APPROVED' as const,
+        imageId: saved.id,
+        errorCode: null,
+      };
+      const message = await this.updateGenerationStep(
+        chat.id,
+        finalRow,
+        {
+          status: 'done',
+          result: {
+            generationId: finalRow.id,
+            documentId: finalRow.documentId,
+            imageId: saved.id,
+            url: saved.url,
+            modelName: imageModel.name,
+          },
+        },
+      );
+      return {
+        generation: this.toImageGeneration(finalRow),
+        message,
+      };
+    } catch (error) {
+      const failure = this.describeImageGenerationFailure(error);
+      const failed =
+        (await this.repository.updateImageGeneration(claimed.id, {
+          status: 'FAILED',
+          errorCode: failure.code,
+        })) ?? claimed;
+      const finalRow = {
+        ...failed,
+        status: 'FAILED' as const,
+        errorCode: failure.code,
+      };
+      await this.updateGenerationStep(chat.id, finalRow, {
+        status: 'error',
+        error: { code: failure.code, message: failure.message },
+      });
+      throw failure.exception;
+    }
+  }
+
+  async rejectImageGeneration(
+    slug: string,
+    chatId: number,
+    generationId: number,
+    user: PublicUser,
+  ): Promise<AiImageGenerationActionResponse> {
+    const project = await this.documents.getEditableProjectContext(slug, user);
+    const chat = await this.repository.findChat(project.id, user.id, chatId);
+    if (!chat) {
+      chatNotFound();
+    }
+    const generation = await this.repository.findImageGeneration(
+      chat.id,
+      generationId,
+    );
+    if (!generation) {
+      imageGenerationNotFound();
+    }
+    if (generation.status !== 'PENDING') {
+      imageGenerationNotPending();
+    }
+
+    const rejected = await this.repository.rejectImageGeneration(generation.id);
+    if (!rejected) {
+      imageGenerationNotPending();
+    }
+    const finalRow = { ...rejected, status: 'REJECTED' as const };
+    const message = await this.updateGenerationStep(chat.id, finalRow, {
+      status: 'error',
+      error: {
+        code: 'image_generation_rejected',
+        message: 'The user denied image generation',
+      },
+    });
+    return {
+      generation: this.toImageGeneration(finalRow),
+      message,
+    };
   }
 
   async getChat(
@@ -803,6 +1086,15 @@ export class AiService {
         reasoning: reasoning.trim(),
         steps,
       });
+      const generationIds = steps
+        .map((step) => step.result?.generationId)
+        .filter((id): id is number => typeof id === 'number');
+      if (generationIds.length > 0) {
+        await this.repository.linkImageGenerationsToMessage(
+          generationIds,
+          row.id,
+        );
+      }
       return this.toMessage(row);
     } catch (error) {
       this.logger.error(
@@ -876,20 +1168,177 @@ export class AiService {
     return this.config.get<string>('AI_MODEL')?.trim() || DEFAULT_AI_MODEL;
   }
 
+  private defaultImageModelKey(): string {
+    return (
+      this.config.get<string>('AI_IMAGE_MODEL')?.trim() ||
+      DEFAULT_AI_IMAGE_MODEL
+    );
+  }
+
   private async resolveChatModel(modelId: number | null) {
     if (modelId !== null) {
       const model = await this.repository.findModel(modelId);
-      if (model) {
+      if (model && model.type === 'TEXT') {
         return model;
       }
     }
     const fallback = await this.repository.findModelByKey(
       this.defaultModelKey(),
     );
-    if (!fallback) {
+    if (!fallback || fallback.type !== 'TEXT') {
       modelNotConfigured();
     }
     return fallback;
+  }
+
+  private async resolveGenerationImageModel(imageModelId: number | null) {
+    if (imageModelId !== null) {
+      const model = await this.repository.findModel(imageModelId);
+      if (model && model.type === 'IMAGE') {
+        return model;
+      }
+    }
+    const fallback = await this.repository.findModelByKey(
+      this.defaultImageModelKey(),
+    );
+    if (!fallback || fallback.type !== 'IMAGE') {
+      imageModelNotConfigured();
+    }
+    return fallback;
+  }
+
+  private async updateGenerationStep(
+    chatId: number,
+    generation: { messageId: number | null; stepId: string },
+    patch:
+      | { status: 'done'; result: NonNullable<AiToolStep['result']> }
+      | { status: 'error'; error: AiToolStepError },
+  ): Promise<AiMessage | null> {
+    if (generation.messageId === null) {
+      return null;
+    }
+    const message = await this.repository.findMessage(
+      chatId,
+      generation.messageId,
+    );
+    if (!message) {
+      return null;
+    }
+    const steps = message.steps.map((step) => {
+      if (step.id !== generation.stepId) {
+        return step;
+      }
+      if (patch.status === 'error') {
+        const { result: _result, ...rest } = step;
+        return {
+          ...rest,
+          status: 'error' as const,
+          error: patch.error,
+        };
+      }
+      const { error: _error, ...rest } = step;
+      return {
+        ...rest,
+        status: 'done' as const,
+        result: { ...step.result, ...patch.result },
+      };
+    });
+    const updated = await this.repository.updateMessageSteps(
+      message.id,
+      steps,
+    );
+    return updated ? this.toMessage(updated) : null;
+  }
+
+  private describeImageGenerationFailure(error: unknown): {
+    code: string;
+    message: string;
+    exception: HttpException;
+  } {
+    if (error instanceof AiProviderError) {
+      if (error.code === 'ai_provider_unavailable') {
+        const message = 'Could not reach the AI provider';
+        return {
+          code: 'ai_provider_unavailable',
+          message,
+          exception: new ServiceUnavailableException({
+            message,
+            errorCode: 'ai_provider_unavailable',
+          }),
+        };
+      }
+      const message = 'The AI provider returned an error';
+      return {
+        code: 'ai_provider_error',
+        message,
+        exception: new BadGatewayException({
+          message,
+          errorCode: 'ai_provider_error',
+        }),
+      };
+    }
+    if (error instanceof HttpException) {
+      const response = error.getResponse();
+      if (typeof response === 'object' && response !== null) {
+        const record = response as Record<string, unknown>;
+        const code =
+          typeof record.errorCode === 'string'
+            ? record.errorCode
+            : 'image_generation_failed';
+        const message =
+          typeof record.message === 'string' ? record.message : error.message;
+        return { code, message, exception: error };
+      }
+      return {
+        code: 'image_generation_failed',
+        message: error.message,
+        exception: error,
+      };
+    }
+    this.logger.error(
+      `Image generation failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+    );
+    const message = 'Image generation failed';
+    return {
+      code: 'image_generation_failed',
+      message,
+      exception: new InternalServerErrorException({
+        message,
+        errorCode: 'image_generation_failed',
+      }),
+    };
+  }
+
+  private toImageGeneration(row: {
+    id: number;
+    chatId: number;
+    messageId: number | null;
+    imageModelId: number | null;
+    stepId: string;
+    documentId: number;
+    prompt: string;
+    alt: string;
+    status: AiImageGeneration['status'];
+    imageId: number | null;
+    errorCode: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }): AiImageGeneration {
+    return {
+      id: row.id,
+      chatId: row.chatId,
+      messageId: row.messageId,
+      imageModelId: row.imageModelId,
+      stepId: row.stepId,
+      documentId: row.documentId,
+      prompt: row.prompt,
+      alt: row.alt,
+      status: row.status,
+      imageId: row.imageId,
+      errorCode: row.errorCode,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
   }
 
   private toChatSummary(chat: StoredChatRow): AiChatSummary {
@@ -897,6 +1346,7 @@ export class AiService {
       id: chat.id,
       projectId: chat.projectId,
       modelId: chat.modelId,
+      imageModelId: chat.imageModelId,
       title: chat.title,
       createdAt: chat.createdAt,
       updatedAt: chat.updatedAt,
@@ -1110,6 +1560,61 @@ export class AiService {
           { documentId: existing.id, title: existing.title },
           { deleted: true, documentId: existing.id, title: existing.title },
         );
+      }
+
+      if (name === 'generate_image') {
+        const args = generateImageArgsSchema.safeParse(parsed.value);
+        if (!args.success) {
+          return failValidation(args.error);
+        }
+        const data = args.data;
+        const document = await this.documents.getDocument(
+          prepared.slug,
+          data.documentId,
+          prepared.user,
+        );
+        const imageModel = await this.resolveGenerationImageModel(
+          prepared.chat.imageModelId,
+        );
+        const alt = normalizeImageAlt(data.alt, document.title);
+        const generation = await this.repository.createImageGeneration({
+          chatId: prepared.chat.id,
+          imageModelId: imageModel.id,
+          stepId: callId,
+          documentId: document.id,
+          prompt: data.prompt,
+          alt,
+        });
+        const step: AiToolStep = {
+          id: callId,
+          name,
+          status: 'pending',
+          input: {
+            ...input,
+            documentId: document.id,
+            prompt: data.prompt,
+            ...(data.alt !== undefined ? { alt: data.alt } : {}),
+          },
+          result: {
+            documentId: document.id,
+            title: document.title,
+            generationId: generation.id,
+            modelName: imageModel.name,
+          },
+        };
+        return {
+          step,
+          modelResult: JSON.stringify({
+            status: 'pending_approval',
+            generationId: generation.id,
+            documentId: document.id,
+            documentTitle: document.title,
+            alt,
+            imageModel: imageModel.name,
+            message:
+              'The image was not generated. The user must approve the request in the chat UI before generation starts. Do not claim the image exists or add a Markdown image link yourself.',
+          }),
+        };
       }
 
       return this.toolError(callId, name, input, {

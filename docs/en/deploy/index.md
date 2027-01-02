@@ -34,7 +34,7 @@ flowchart TB
     ProxyAPI["ProxyAPI"]
 
     Browser --> Frontend
-    Backend -->|"streaming AI /chat/completions"| ProxyAPI
+    Backend -->|"streaming AI /chat/completions and approved /images/generations"| ProxyAPI
 ```
 
 1. Copy `.env.example` to `.env` and fill in local values. `PROXYAPI_API_KEY` may stay empty during development: the application starts and chat CRUD works, while sending AI messages returns `503 ai_not_configured` until a key is set. Replace `JWT_SECRET` outside local development.
@@ -43,7 +43,7 @@ flowchart TB
 4. The storage API is available at `http://localhost:9000` and its console at `http://localhost:9001`.
 5. Sign in at `http://localhost:3000/app/login` with a seeded account: `admin@gmail.com` / `admin` or `user@gmail.com` / `user`.
 
-On backend start, Compose applies the Prisma contract to the database with `npm run db:update` and runs the idempotent seeder with `npm run db:seed` before starting the NestJS watch server. The seeder creates missing seed accounts and AI models (current DeepSeek V4.1 Flash 1214 and cheaper DeepSeek V4 Flash), skips existing accounts including soft-deleted ones, and skips existing model keys without modifying them. Both application services have Docker health checks; `docker compose ps` shows their status.
+On backend start, Compose applies the Prisma contract to the database with `npm run db:update` and runs the idempotent seeder with `npm run db:seed` before starting the NestJS watch server. The seeder creates missing seed accounts and AI models (two text models DeepSeek V4.1 Flash 1214 and cheaper DeepSeek V4 Flash, and four Qwen image models with purpose, quality and cost descriptions), skips existing accounts including soft-deleted ones, and skips existing model keys without modifying them. Both application services have Docker health checks; `docker compose ps` shows their status.
 
 Docker Compose keeps each service's `node_modules` in a named volume (`frontend-node-modules` or `backend-node-modules`), so installing dependencies only on the host does not update the running application. After changing dependencies, run `docker compose exec -T frontend npm install && docker compose restart frontend` for the frontend, or `docker compose exec -T backend npm install && docker compose restart backend` for the backend, and verify that the service starts without missing-module errors and responds at its local URL. If the service container is not running, install inside a one-off container first, for example `docker compose run --rm --no-deps frontend npm install`, then start the service with `docker compose up -d --build`.
 
@@ -95,4 +95,4 @@ For the application, only the local development environment is defined. Producti
 
 ### Configuration
 
-Environment variables are set in `.env`, which MUST NOT be committed. The template is stored in `.env.example`. Backend variables are additionally validated at startup from the schema in `project/backend/src/config/env.ts`; invalid values stop the container at boot. `JWT_SECRET` MUST be at least 32 bytes. Seed credentials are fixed in the seeder code and are not configured through environment variables. Docker Compose maps local Postgres and storage credentials into `DATABASE_URL` and `S3_*` variables for the backend container. AI uses `PROXYAPI_BASE_URL` (default `https://api.proxyapi.ru/v1`), optional `PROXYAPI_API_KEY` and optional `AI_MODEL` (default model key `deepseek/deepseek-v4.1-flash-1214`, matched against the seeded `AiModel` catalogue); users can select the seeded models per chat in the panel, and an empty key disables message sending with `503 ai_not_configured` without blocking startup.
+Environment variables are set in `.env`, which MUST NOT be committed. The template is stored in `.env.example`. Backend variables are additionally validated at startup from the schema in `project/backend/src/config/env.ts`; invalid values stop the container at boot. `JWT_SECRET` MUST be at least 32 bytes. Seed credentials are fixed in the seeder code and are not configured through environment variables. Docker Compose maps local Postgres and storage credentials into `DATABASE_URL` and `S3_*` variables for the backend container. AI uses `PROXYAPI_BASE_URL` (default `https://api.proxyapi.ru/v1`), optional `PROXYAPI_API_KEY`, optional `AI_MODEL` (default text model key `deepseek/deepseek-v4.1-flash-1214`, matched against `TEXT` rows of the seeded `AiModel` catalogue) and optional `AI_IMAGE_MODEL` (default image model key `qwen/qwen-image-2.1-turbo`, matched against `IMAGE` rows); users can select seeded text and image models separately in the chat header settings, and an empty key disables message sending and image approval with `503 ai_not_configured` without blocking startup.
